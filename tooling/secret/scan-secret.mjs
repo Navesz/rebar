@@ -1109,7 +1109,7 @@ function ehPlaceholder(regra, linha, inicio, fim, contexto) {
   const valor = valorDoVao(trecho)
   if (EXEMPLOS_PUBLICADOS.has(trecho) || EXEMPLOS_PUBLICADOS.has(valor)) return true
   if (PLACEHOLDER_FORTE.test(trecho)) return true
-  if (corpoRepetido(trecho) || (valor !== null && corpoRepetido(valor))) return true
+  if (corpoRepetido(valor ?? trecho)) return true
   if (regra.nome === 'chave-privada') {
     return pemElidido(corpoDePem(contexto?.linhas, contexto?.indice ?? -1, linha, fim))
   }

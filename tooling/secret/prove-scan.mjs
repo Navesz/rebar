@@ -662,15 +662,23 @@ describe('the secret scanner · a verdict covers whole files', { concurrency: 2 
     assert.equal(soNoDisco.codigo, 1, soNoDisco.saida)
     assert.equal(soNoDisco.json.achados.length, 1, 'one file, one finding')
     assert.equal(soNoDisco.json.varridos, 1, 'the file is counted once')
-    // The content of a Git LFS file is on disk, and the index holds its pointer.
+    // The content of a Git LFS file is on disk, and the index holds its pointer. Git
+    // cleans the file before comparing, so it does NOT list it as modified: a real
+    // clean filter, as git-lfs installs, is what makes this the case it is.
     const ponteiro = `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 9\n`
     const lfs = await comArquivos(
-      { 'dados.csv': `t,${TOKEN}\n` },
+      {
+        'dados.csv': `t,${TOKEN}\n`,
+        'ponteiro.txt': ponteiro,
+        '.gitattributes': 'dados.csv filter=lfs\n',
+      },
       {
         rastreado: true,
         depoisDoAdd: (_dir, git) => {
-          const oid = git(ponteiro, 'hash-object', '-w', '--stdin').trim()
-          git(undefined, 'update-index', '--cacheinfo', `100644,${oid},dados.csv`)
+          git(undefined, 'config', 'filter.lfs.clean', 'cat ponteiro.txt')
+          git(undefined, 'add', '--renormalize', 'dados.csv')
+          assert.equal(git(undefined, 'show', ':dados.csv'), ponteiro)
+          assert.equal(git(undefined, 'ls-files', '-m'), '')
         },
       },
     )
