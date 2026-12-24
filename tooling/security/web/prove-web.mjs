@@ -364,6 +364,32 @@ describe('the answer', () => {
     assert.equal(longo.parts[1].text, '<U+200B>')
   })
 
+  test('text made to be slow is not', async () => {
+    // Two rules were, until 2026-12-24: a hook of 20,000 spaces held one for 3 s, and a line
+    // of 40,000 code spans held another for 22 s. Both grew with the square of the length.
+    const N = 100_000
+    for (const peca of [' ', '; ', '"', '(', '!`', '`a b`\n', '<!-- a ', '{"a":', '| ']) {
+      const longo = peca.repeat(N / peca.length)
+      const t = performance.now()
+      await scanFiles([
+        { path: 'AGENTS.md', text: longo },
+        {
+          path: '.github/workflows/a.yml',
+          text: `on: push\njobs:\n  a:\n    steps:\n      - run: |\n          ${longo}`,
+        },
+        { path: 'package.json', text: JSON.stringify({ scripts: { postinstall: longo } }) },
+        {
+          path: '.claude/settings.json',
+          text: JSON.stringify({
+            hooks: { Stop: [{ hooks: [{ type: 'command', command: longo }] }] },
+          }),
+        },
+      ])
+      const levou = performance.now() - t
+      assert.ok(levou < 8000, `${JSON.stringify(peca)} took ${levou | 0} ms`)
+    }
+  })
+
   test('the types name what the code gives, no more and no less', async () => {
     const tipos = readFileSync(new URL('./index.d.mts', import.meta.url), 'utf8')
     const exportados = [...tipos.matchAll(/^export (?:const|function|class) (\w+)/gm)].map(

@@ -317,6 +317,41 @@ describe('one awkward repository', () => {
   })
 })
 
+test('what is honest when it is read is not accused when it is not', () => {
+  // The tree above holds only traps, and a trap that did not arrive looks like one that did.
+  const servidor = readFileSync(join(RAIZ, 'new/gate/arquivos/mcp-rebar.mjs'))
+  const lancamento = readFileSync(join(RAIZ, 'new/gate/arquivos/mcp.json'))
+  const npx = JSON.stringify({
+    mcpServers: { a: { command: 'npx', args: ['-y', 'a-tool@1.0.0'] } },
+  })
+  const arquivos = [
+    ['.mcp.json', lancamento],
+    ['.rebar/mcp.mjs', servidor],
+    ['tool/.mcp.json', npx],
+    ['.npmrc', 'registry=https://registry.npmjs.org/\n'],
+    ['.yarnrc.yml', 'npmRegistryServer: "https://registry.yarnpkg.com"\n'],
+  ].map(([caminho, v], k) => ({
+    caminho,
+    modo: MODO_DE_ARQUIVO,
+    oid: String(k).repeat(40),
+    tamanho: v.length,
+    bytes: new Uint8Array(bytes(v)),
+  }))
+  const falhas = (lista) =>
+    julgar({ dir: repositorioDeBytes({ arquivos: lista }) }, REGRAS_DO_INDICE).flatMap((x) =>
+      x.achados.filter((a) => a.peso === 'falha').map((a) => `${x.id}: ${a.achado}`),
+    )
+  const inteiro = falhas(arquivos)
+  assert.equal(inteiro.length, 1, inteiro.join('\n'))
+  assert.match(inteiro[0], /^mcp-server-launch: tool\/\.mcp\.json/)
+  for (const falta of ['.rebar/mcp.mjs', '.npmrc', '.yarnrc.yml'])
+    assert.deepEqual(
+      falhas(arquivos.map((a) => (a.caminho === falta ? { ...a, bytes: null } : a))),
+      inteiro,
+      `without ${falta}`,
+    )
+})
+
 /** The git reader as an object, so that one question can be answered some other way. */
 const leitorDoGit = (dir) => ({
   lerIndice: () => lerIndice(dir),

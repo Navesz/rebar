@@ -181,7 +181,7 @@ const CHAVE_OU_CHAMADA =
   `(?:\\b(?:${['cmd', 'command', 'bin', 'binary', 'executable', 'program'].map(semCaixa).join('|')})` +
   `${ASPA}?\\s*[:=]\\s*` +
   '|\\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|execa|execaSync|fork|' +
-  'Popen|run|call|check_call|check_output|system|popen)\\s*\\(\\s*\\[?\\s*' +
+  'Popen|run|call|check_call|check_output|system|popen)\\s*\\(\\s*(?:\\[\\s*)?' +
   '|[\\w$\\])]\\s*(?<![=!<>])=\\s*)'
 
 const traco = (...partes) => j('-', ...partes)

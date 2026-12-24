@@ -16,7 +16,7 @@ answer.sentence // 'No known trap found. 114 of 116 files were read.'
 Install it from a commit, because nothing is published yet:
 
 ```bash
-npm install https://codeload.github.com/Navesz/rebar/tar.gz/<commit>
+npm install github:Navesz/rebar#<commit>
 ```
 
 It is plain ES modules with no dependency. The types are in [index.d.mts](index.d.mts). Bundled by
@@ -24,9 +24,10 @@ esbuild 0.28.1 on 2026-12-24, all of it is 390 kB minified: 142 kB with gzip, 11
 
 ## Run it in a worker
 
-The text being judged was written by whoever wrote the repository. No pattern of these rules is
-known to hang on one, and a page should not depend on that: put the scan in a worker and end the
-worker when it takes too long.
+The text being judged was written by whoever wrote the repository. Measured on 2026-12-24 with 44
+kinds of repetitive text, 300 kB long and under each name the rules read, no rule took more than a
+second. A page should not depend on that: put the scan in a worker and end the worker when it takes
+too long.
 
 ```js
 // scan-worker.js

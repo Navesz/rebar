@@ -25,6 +25,9 @@ bytes as before.
 - **`agent-config-exec`** counts the work of an `autoApprove` expression before it runs it.
   It used to run it for 200 ms and stop the clock, so on a busy machine an honest key could
   have been judged as one built to stall.
+- **`agent-bypass-invocation`** and **`unpinned-remote-exec`** took time with the square of
+  the length on text written for it: 3 s on a hook of 20,000 spaces, 22 s on a line of 40,000
+  code spans. They now take milliseconds.
 
 ## [0.2.1] — 2026-12-24
 

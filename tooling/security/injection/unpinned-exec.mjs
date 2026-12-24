@@ -582,15 +582,19 @@ function trechosDeInstrucao(caminho, texto) {
       inicios.push(k)
       k += p.texto.length + 1
     }
+    let i = 0
     for (const m of junto.matchAll(/(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g)) {
       const pos = m.index + m[1].length
-      let i = inicios.length - 1
-      while (i > 0 && inicios[i] > pos) i--
+      while (i + 1 < inicios.length && inicios[i + 1] <= pos) i++
       const p = paragrafo[i]
+      const naLinha = pos - inicios[i]
       saida.push({
         texto: m[2].replace(/\n/g, ' '),
         linha: p.linha,
-        coluna: p.deslocamento + pontosAte(p.texto, pos - inicios[i]),
+        // Counted when a finding asks: a line of 40,000 code spans took 22 s to count.
+        get coluna() {
+          return p.deslocamento + pontosAte(p.texto, naLinha)
+        },
       })
     }
     paragrafo = []
