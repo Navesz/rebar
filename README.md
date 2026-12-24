@@ -184,7 +184,7 @@ repository free of injection: the list is public, and the attacker moves second.
 not catch is written down in [tooling/security/README.md](tooling/security/README.md).
 
 These thirteen rules also run **in a browser**, over files downloaded from GitHub, with no server
-and nothing to install: `import { scanGitHub } from 'rebar/web'`. The answer says what was read,
+and no login: `import { scanGitHub } from 'rebar/web'`. The answer says what was read,
 what was found and what was not read. [tooling/security/web](tooling/security/web/README.md) has the shape of it.
 
 ## The gate

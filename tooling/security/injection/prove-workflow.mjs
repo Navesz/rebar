@@ -1256,6 +1256,10 @@ describe('review findings on c390523', () => {
 
   test('16: a here-document body is data unless a shell reads it', () => {
     const agentes = (texto) => invocacoesDeAgente(texto).map((x) => x.agente)
+    // Past forty levels of substitution the text is cut instead of read again, and what it
+    // starts is still seen, wherever in it the command is.
+    for (const niveis of [39, 40, 41, 500])
+      assert.equal(agentes(`${'$('.repeat(niveis)}${CL} -p x`).length > 0, true, `${niveis} levels`)
     assert.deepEqual(
       agentes(
         `cat > note.md <<'EOF'\nThanks! \`${CO} exec\` is not used here.\nEOF\ngh issue comment 1 --body-file note.md`,

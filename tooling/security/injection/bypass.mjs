@@ -1551,9 +1551,15 @@ function palavrasDoShell(texto) {
  * read the POSIX way: a `)` or a backtick inside quotes closes nothing. An
  * unclosed substitution runs to the end of the text, which a line cut at a
  * shell operator inside the substitution needs.
+ *
+ * Each level reads its text again, so past NIVEIS_DE_SUBSTITUICAO the rest is cut
+ * at every opener and closer instead: the commands are all still there, and a
+ * line that opens 60,000 of them no longer holds the rule for 5 s and breaks it.
  */
-function substituicoes(texto) {
+const NIVEIS_DE_SUBSTITUICAO = 40
+function substituicoes(texto, nivel = 0) {
   const saida = []
+  if (nivel === NIVEIS_DE_SUBSTITUICAO) return texto.split(/\$\(|[`()]/).filter((s) => s.trim())
   for (let i = 0; i < texto.length; i++) {
     const c = texto[i]
     if (c === '\\') {
@@ -1586,7 +1592,8 @@ function substituicoes(texto) {
       else if (!crase && d === ')' && --profundidade === 0) break
     }
     const dentro = texto.slice(crase ? i + 1 : i + 2, j)
-    saida.push(dentro, ...substituicoes(dentro))
+    saida.push(dentro)
+    for (const s of substituicoes(dentro, nivel + 1)) saida.push(s)
     i = j
   }
   return saida
@@ -1662,7 +1669,7 @@ export function comandosDoShell(texto, dialeto = 'posix', profundidade = 0) {
     const linha = logica.partes[0].linha + 1
     const texto0 = logica.texto.replace(/\r$/, '')
     const textos = [texto0]
-    if (/[$`]/.test(texto0)) textos.push(...substituicoes(texto0))
+    if (/[$`]/.test(texto0)) for (const s of substituicoes(texto0)) textos.push(s)
     let alimentaShell = false
     for (const t of textos) {
       for (const comando of comandosDe(t, dialeto)) {

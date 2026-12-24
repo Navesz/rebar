@@ -788,7 +788,8 @@ export function classificarLancamento(
 
   const analisar = (lista, profundidade) => {
     if (!lista.length || profundidade > 3) return
-    todas.push(...lista)
+    // One by one: a command of 150,000 words is more arguments than a call may have.
+    for (const w of lista) todas.push(w)
     for (const inteiro of segmentos(lista)) {
       let seg = inteiro
       for (let resto = semPrefixo(seg); resto !== null; resto = semPrefixo(seg)) seg = resto

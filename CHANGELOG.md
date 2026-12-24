@@ -8,11 +8,12 @@ Counts are not written here on purpose: the numbers that belong to this tree liv
 in the READMEs and in `ESTADO.md`, where `node tooling/numbers.mjs` keeps them
 honest. A number copied into a changelog is a number nothing regenerates.
 
-## [0.2.2] — 2026-12-24
+## [0.3.0] — 2026-12-24
 
-The prompt-injection rules run in a browser. No verdict of the command line moved: its
-`--json` over ky, llm, claude-code-action, two hostile samples and rebar itself is the same
-bytes as before.
+The prompt-injection rules run in a browser. The command line gives the same `--json`, byte
+for byte, over ky, llm, claude-code-action, two hostile samples and rebar itself, and the
+same verdicts over the 20 repositories of the corpus. Two shapes that nothing there has can
+fail now, below.
 
 - **`rebar/web`** scans a public GitHub repository, or files a page already has, with the
   thirteen rules that read what git tracks. It needs no server, no login and no dependency.
@@ -22,14 +23,23 @@ bytes as before.
 - The engines no longer import anything of Node. Reading a clone stayed in
   `injection/reader.mjs`; the rest moved to `injection/leitura.mjs`, and the rule list of the
   thirteen to `regras-do-indice.mjs`.
-- **`agent-config-exec`** counts the work of an `autoApprove` expression before it runs it.
-  It used to run it for 200 ms and stop the clock, so on a busy machine an honest key could
-  have been judged as one built to stall.
-- **`agent-bypass-invocation`** and **`unpinned-remote-exec`** took time with the square of
-  the length on text written for it: 3 s on a hook of 20,000 spaces, 22 s on a line of 40,000
-  code spans. They now take milliseconds.
-- Links between folders that show each other without end are exit 127, a broken measurement.
-  Ten small folders used to take all the memory there was.
+
+**Can turn green into red**
+
+- **`agent-config-exec`** counts the work of an `autoApprove` expression before it runs it,
+  and one that needs more than a million steps on a line of twelve characters is judged
+  broad. It used to run it for 200 ms and stop the clock, so a slow machine could fail an
+  honest key and a fast one could pass a key built to stall.
+- **All thirteen rules of the index**: links between folders that show more than 100,000
+  paths are exit 127, a broken measurement. Ten small folders that link to each other used
+  to take all the memory there was.
+
+**Can only turn red into green**
+
+- **`agent-bypass-invocation`**, **`unpinned-remote-exec`**, **`mcp-server-launch`**,
+  **`ai-workflow-untrusted-input`**, **`hidden-unicode`** and **`control-bytes`** took time with
+  the square of the length on text written for it, or broke on it: 3 s on a hook of 20,000
+  spaces, 22 s on a line of 40,000 code spans, exit 127 on a command of 150,000 words.
 
 ## [0.2.1] — 2026-12-24
 

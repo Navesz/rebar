@@ -188,7 +188,7 @@ y el atacante juega después. Lo que no detecta está escrito en
 [tooling/security/README.md](tooling/security/README.md).
 
 Esas trece reglas también corren **en el navegador**, sobre archivos descargados de GitHub, sin
-servidor y sin instalar nada: `import { scanGitHub } from 'rebar/web'`. La respuesta dice qué se
+servidor y sin iniciar sesión: `import { scanGitHub } from 'rebar/web'`. La respuesta dice qué se
 leyó, qué se encontró y qué no se leyó. [tooling/security/web](tooling/security/web/README.md) muestra su forma.
 
 ## La compuerta

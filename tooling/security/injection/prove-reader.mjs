@@ -214,6 +214,28 @@ describe('decodificarBlob', () => {
 // ═══════════════════════════════════════════════════════════════ the index
 
 describe('lerIndice', () => {
+  test('folders that link to each other past the limit are a failure, told once and kept', () => {
+    const n = 9
+    const dir = repositorio(
+      Array.from({ length: n * n }, (_, k) => [Math.floor(k / n), k % n]).map(([a, b]) =>
+        a === b
+          ? { caminho: `d${a}/f.md`, conteudo: 'x' }
+          : { caminho: `d${a}/l${b}`, conteudo: `../d${b}`, modo: '120000' },
+      ),
+    )
+    const falha = () => {
+      try {
+        return lerIndice(dir)
+      } catch (e) {
+        return e
+      }
+    }
+    const primeira = falha()
+    assert.match(primeira.message, /^links between folders show more than 100000 paths/)
+    // Thirteen rules ask, and only the first one pays for the answer.
+    assert.equal(falha(), primeira)
+  })
+
   test('encodings, NUL and binary decisions, per entry', () => {
     const u32 = Buffer.alloc(8)
     u32.writeUInt32LE(0x68, 0)

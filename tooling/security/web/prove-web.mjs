@@ -366,20 +366,24 @@ describe('the answer', () => {
     assert.equal(longo.parts[1].text, '<U+200B>')
   })
 
-  test('text made to be slow is not', async () => {
-    // Two rules were, until 2026-12-24: a hook of 20,000 spaces held one for 3 s, and a line
-    // of 40,000 code spans held another for 22 s. Both grew with the square of the length.
-    const N = 100_000
-    for (const peca of [' ', '; ', '"', '(', '!`', '`a b`\n', '<!-- a ', '{"a":', '| ']) {
-      const longo = peca.repeat(N / peca.length)
+  test('text made to be slow or to break a rule does neither', async () => {
+    // Until 2026-12-24 a hook of 20,000 spaces held a rule for 3 s, a line of 40,000 code
+    // spans held another for 22 s, both with the square of the length, and a command of
+    // 150,000 words was more arguments than a call may have.
+    const de = (peca, n) => peca.repeat(n / peca.length)
+    const pecas = [' ', '; ', '"', '(', '!`', '$(', '`a b`\n', '<!-- a ', '{"a":', '| ']
+    for (const longo of [...pecas.map((p) => de(p, 100_000)), de('a ', 300_000)]) {
       const t = performance.now()
-      await scanFiles([
+      const r = await scanFiles([
         { path: 'AGENTS.md', text: longo },
         {
           path: '.github/workflows/a.yml',
           text: `on: push\njobs:\n  a:\n    steps:\n      - run: |\n          ${longo}`,
         },
+        { path: '.github/workflows/b.yml', text: longo },
+        { path: '.aider.conf.yml', text: longo },
         { path: 'package.json', text: JSON.stringify({ scripts: { postinstall: longo } }) },
+        { path: '.mcp.json', text: JSON.stringify({ mcpServers: { a: { command: longo } } }) },
         {
           path: '.claude/settings.json',
           text: JSON.stringify({
@@ -388,7 +392,14 @@ describe('the answer', () => {
         },
       ])
       const levou = performance.now() - t
-      assert.ok(levou < 8000, `${JSON.stringify(peca)} took ${levou | 0} ms`)
+      const nome = JSON.stringify(longo.slice(0, 8))
+      assert.ok(levou < 12_000, `${nome} took ${levou | 0} ms`)
+      const quebradas = r.rules.filter((x) => x.state === 'broke')
+      assert.deepEqual(
+        quebradas.map((x) => `${x.id}: ${x.reason}`),
+        [],
+        nome,
+      )
     }
   })
 
