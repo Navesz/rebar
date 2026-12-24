@@ -508,6 +508,15 @@ describe('GitHub annotations', () => {
     assert.match(saida, /^::error file=web\/a\.ts,line=1,/m)
   })
 
+  test('a target outside the workspace names no file, or it would land on somebody else', () => {
+    const fora = join(base, 'elsewhere')
+    mkdirSync(fora, { recursive: true })
+    const env = { ...acao, GITHUB_WORKSPACE: fora }
+    const { saida } = rodar(CHECK, ['--rule=env-example', dir], { env })
+    const anotacao = saida.split('\n').find((l) => l.startsWith('::error'))
+    assert.match(anotacao, /^::error title=rebar-check env-example::.* \(web\/a\.ts:1:11\)\./)
+  })
+
   test('ten of each kind, and every rule gets one before any gets two', () => {
     const muitos = (caminho) =>
       Array.from({ length: 40 }, (_, i) => falha({ caminho, linha: i + 1 }, 'x'))

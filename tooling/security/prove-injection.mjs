@@ -650,9 +650,11 @@ describe('--sugerir-allowlist', () => {
     const soUma = cli('--sugerir-allowlist', '--rule=hidden-unicode', dir)
     assert.match(soUma.stdout, /^# 1 line\(s\) .* 1 finding\(s\) with a key longer/)
 
-    const comJson = cli('--json', '--sugerir-allowlist', dir)
-    assert.equal(comJson.status, 2)
-    assert.match(comJson.stderr, /--sugerir-allowlist takes one repository and no --json/)
+    for (const formato of ['--json', '--json=v2', '--format=sarif']) {
+      const outro = cli(formato, '--sugerir-allowlist', dir)
+      assert.equal(outro.status, 2, formato)
+      assert.match(outro.stderr, /--sugerir-allowlist takes one repository and no other format/)
+    }
     assert.equal(cli('--sugerir-allowlist', dir, dir).status, 2)
     assert.equal(cli('--sugerir-allowlist').status, 2)
     const inexistente = cli('--sugerir-allowlist', join(dir, 'nao-existe'))

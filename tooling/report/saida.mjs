@@ -4,8 +4,8 @@
 // once. The old `--json` is the one thing each ruler still prints by itself, because its
 // shape is a contract they already had apart.
 import { spawnSync } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, realpathSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import { anotar } from './anotacoes.mjs'
 import { emV2 } from './json-v2.mjs'
@@ -25,6 +25,14 @@ const textoParaLog = (linha) => linha.replaceAll('##[', '##<U+005B>')
 
 const comBarra = (p) => (p === '' ? '' : `${p.replaceAll('\\', '/').replace(/\/+$/, '')}/`)
 
+const real = (p) => {
+  try {
+    return realpathSync.native(resolve(p))
+  } catch {
+    return resolve(p)
+  }
+}
+
 function gitEm(dir, ...args) {
   const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', windowsHide: true })
   return r.status === 0 ? r.stdout.trim() : null
@@ -37,18 +45,22 @@ const ancoraDe = (dir) =>
   ['package.json', 'pyproject.toml', 'README.md', 'README'].find((f) => existsSync(join(dir, f))) ??
   'README.md'
 
-/** The repository root relative to the workflow's workspace, or '' outside of it. */
+/**
+ * The repository root relative to the workflow's workspace, or null outside of it: GitHub
+ * would place a path from there on the file of the same name in the repository the job
+ * belongs to. `realpath` on both, because a runner reaches its temp folder by a link.
+ */
 function raizNoWorkspace(dir, workspace) {
   const topo = gitEm(dir, 'rev-parse', '--show-toplevel')
-  if (!topo || !workspace) return ''
-  const rel = relative(resolve(workspace), resolve(topo))
-  return rel.startsWith('..') || /^[A-Za-z]:/.test(rel) ? '' : comBarra(rel)
+  if (!topo || !workspace) return null
+  const rel = relative(real(workspace), real(topo))
+  return rel.startsWith('..') || isAbsolute(rel) ? null : comBarra(rel)
 }
 
 /** The audited folder seen from here, when it is inside here; paths then open on a click. */
 function vistaDaqui(dir) {
   const rel = relative(process.cwd(), resolve(dir))
-  return rel.startsWith('..') || /^[A-Za-z]:/.test(rel) ? '' : comBarra(rel)
+  return rel.startsWith('..') || isAbsolute(rel) ? '' : comBarra(rel)
 }
 
 /**

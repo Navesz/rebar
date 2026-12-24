@@ -7,7 +7,7 @@
 // A workflow command is a line the runner EXECUTES, and the path and the text in it were
 // chosen by the repository being judged. Both escapes GitHub documents are applied after
 // `escaparSaida` has already taken every line break and control character out.
-import { mensagemDe } from './sarif.mjs'
+import { lugarEmTexto, mensagemDe } from './sarif.mjs'
 
 export const LIMITE_DO_GITHUB = 10
 
@@ -25,20 +25,24 @@ function repartir(listas, limite) {
 
 function comando(nome, m, x, a, raiz) {
   const campos = [`title=${propriedade(`${m.programa} ${x.id}`)}`]
-  if (a.caminho !== null && !a.falta) {
+  if (raiz !== null && a.caminho !== null && !a.falta) {
     campos.unshift(`file=${propriedade(raiz + m.prefixo + a.caminho)}`)
     if (a.linha) campos.splice(1, 0, `line=${a.linha}`)
     if (a.linha && a.coluna) campos.splice(2, 0, `col=${a.coluna}`)
   }
   const conserto = x.conserto ? ` ${x.conserto}` : ''
-  return `::${nome} ${campos.join(',')}::${dado(`${mensagemDe(x, a)}.${conserto}`)}`
+  // A place GitHub cannot open still has to be said.
+  const onde = raiz === null && !a.falta ? lugarEmTexto(a) : ''
+  const texto = `${mensagemDe(x, a)}${onde && ` (${onde})`}.${conserto}`
+  return `::${nome} ${campos.join(',')}::${dado(texto)}`
 }
 
 /**
  * The commands for one repository.
  * @param {object} m the model
- * @param {{ raiz?: string }} opcoes the repository root relative to the workspace, with
- *   its trailing slash: a workflow can check out into a subfolder
+ * @param {{ raiz?: string|null }} opcoes the repository root relative to the workspace,
+ *   with its trailing slash: a workflow can check out into a subfolder. null when it is
+ *   outside, and then no annotation names a file
  */
 export function anotar(m, { raiz = '' } = {}) {
   const de = (desfecho, lista) =>

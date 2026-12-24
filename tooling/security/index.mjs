@@ -2,11 +2,13 @@
 // rebar-security — the security ruler, against a repository that ALREADY EXISTS.
 //
 // Usage:
-//   node tooling/security/index.mjs <dir>              scoreboard of a repository
-//   node tooling/security/index.mjs --json <dir>       for CI
+//   node tooling/security/index.mjs <dir>              what failed, where, what to do
+//   node tooling/security/index.mjs --all <dir>        every rule and every place
+//   node tooling/security/index.mjs --json <dir>       for CI; --json=v2 in English
+//   node tooling/security/index.mjs --format=sarif <dir>  or --sarif-file=<f>, SARIF 2.1.0
 //   node tooling/security/index.mjs --rule=<id> <dir>  one rule only
 //   node tooling/security/index.mjs --heuristics <dir> heuristics fail too
-//   node tooling/security/index.mjs --sugerir-allowlist <dir>   ready allowlist lines
+//   node tooling/security/index.mjs --suggest-allowlist <dir>   ready allowlist lines
 //   node tooling/security/index.mjs --list-rules       every rule, with its class and level
 //   node tooling/security/index.mjs --help | --version neither one reads a repository
 //
