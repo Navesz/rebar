@@ -253,6 +253,16 @@ describe(
       assert.match(r.saida, /1 finding\(s\) released by rebar-segredo-ok/)
     })
 
+    test('RELEASES · the English spelling, on the same terms: a reason, and one finding', async () => {
+      const ingles = MARCA.replace('segredo', 'secret')
+      assert.notEqual(ingles, MARCA)
+      const com = await comArquivos({ 'a.mjs': `const t = '${TOKEN}' // ${ingles}\n` })
+      assert.equal(com.codigo, 0, com.saida)
+      const semMotivo = ingles.slice(0, ingles.indexOf(':') + 1)
+      const sem = await comArquivos({ 'a.mjs': `const t = '${TOKEN}' // ${semMotivo}\n` })
+      assert.equal(sem.codigo, 1, 'an escape with no reason released a finding')
+    })
+
     test('FINDS · a marker before the value, and the earlier of two values before one marker', async () => {
       // One marker releases ONE finding: the nearest one that ends before it.
       // Every one of the 10 load-bearing escapes measured in 25 repositories had

@@ -52,6 +52,13 @@ inputs:
       ruler that does not know the id exits 2, so `both` is refused.
     required: false
     default: ''
+  sarif-file:
+    description: >-
+      Also write the findings to this file as SARIF 2.1.0, one run per ruler, for
+      `github/codeql-action/upload-sarif`. Written when the step fails too, so give
+      the upload step `if: always()`.
+    required: false
+    default: ''
 
 outputs:
   exit-code:
@@ -82,6 +89,9 @@ runs:
         REBAR_HEURISTICS: ${{ inputs.heuristics }}
         REBAR_JSON: ${{ inputs.json }}
         REBAR_RULE: ${{ inputs.rule }}
+        REBAR_SARIF: ${{ inputs.sarif-file }}
+        # The log of a job is no terminal and draws colour all the same.
+        FORCE_COLOR: '1'
       run: |
         # An input the rulers cannot act on is a bad invocation, and the rulers
         # already say what that is: 2. It used to be 1 here, which is the code
@@ -112,19 +122,32 @@ runs:
         # accused by a ruler that broke. Keeping that rule when both rulers run
         # means 127 wins outright, and otherwise the highest code wins.
         worst=0
+        # A folder of its own: a second use of this Action in one job must not pick up the
+        # files of the first.
+        partes=()
+        if [ -n "$REBAR_SARIF" ]; then pasta="$(mktemp -d)"; fi
         run_ruler() {
-          local code=0
-          node "$REBAR_ACTION_PATH/$1" "${flags[@]}" "$REBAR_PATH" || code=$?
+          local code=0 daqui=("${flags[@]}")
+          if [ -n "$REBAR_SARIF" ]; then
+            partes+=("$pasta/$2.sarif")
+            daqui+=("--sarif-file=$pasta/$2.sarif")
+          fi
+          node "$REBAR_ACTION_PATH/$1" "${daqui[@]}" "$REBAR_PATH" || code=$?
           if [ "$worst" -ne 127 ] && { [ "$code" -eq 127 ] || [ "$code" -gt "$worst" ]; }; then
             worst=$code
           fi
         }
 
         if [ "$REBAR_RULER" = "check" ] || [ "$REBAR_RULER" = "both" ]; then
-          run_ruler tooling/rebar-check/index.mjs
+          run_ruler tooling/rebar-check/index.mjs check
         fi
         if [ "$REBAR_RULER" = "security" ] || [ "$REBAR_RULER" = "both" ]; then
-          run_ruler tooling/security/index.mjs
+          run_ruler tooling/security/index.mjs security
+        fi
+
+        # Code scanning takes one file, and each ruler wrote its own.
+        if [ -n "$REBAR_SARIF" ]; then
+          node "$REBAR_ACTION_PATH/tooling/report/juntar-sarif.mjs" "$REBAR_SARIF" "${partes[@]}"
         fi
 
         # Written before the exit so a failing step still reports which failure

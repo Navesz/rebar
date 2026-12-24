@@ -108,7 +108,8 @@
  * }
  *   `.rebar-injection-allowlist`, JSON Lines read from the INDEX blob; blank
  *   lines and lines starting with # are skipped. Each object is exactly
- *   {regra, motivo (1-200 code points)} plus one key shape. A motivo that
+ *   {regra, motivo (1-200 code points)} plus one key shape; every key also has the
+ *   English name of CHAVES_EM_INGLES. A motivo that
  *   contains MOTIVO_A_ESCREVER (whitespace collapsed, case ignored) is an error
  *   line. Not memoized: every call returns fresh use counters.
  *
@@ -121,8 +122,9 @@
  * notasDaAllowlist(allowlist, regra, usouAlguma) -> string[]
  *   The allowlist notes a rule reports: stale entries of `regra`, an untracked
  *   copy on disk, a file in use that no CODEOWNERS entry owns.
- * allowlistMalformada(allowlist) -> string | null
- *   The reprova every injection rule returns for a malformed allowlist.
+ * allowlistMalformada(allowlist, r) -> string | null
+ *   The reprova every injection rule returns for a malformed allowlist. Its lines are
+ *   recorded in the report of `r`.
  *
  * lerDoPai(dir, filtro, { semMemoria = false } = {}) -> null | Map<caminho, { oid, texto, codificacao }>
  *   The blobs of the FIRST PARENT of HEAD whose path passes `filtro`, decoded like
@@ -149,6 +151,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
 
+import { FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { FORMATO_POR_EXTENSAO, lerJsonc, lerToml, lerYaml } from './formats.mjs'
 
@@ -1290,6 +1293,40 @@ export const FORMAS_DE_CHAVE = [
   ['arquivo', 'ponteiro', 'sha256'],
   ['arquivo', 'servidor', 'sha256'],
 ]
+
+/**
+ * The keys of an entry in English. The Portuguese ones came first and are in the
+ * allowlists of existing repositories, so both are read and neither is going away; what
+ * is refused is the same key twice in one line, where a reader and this file could each
+ * believe a different one.
+ */
+export const CHAVES_EM_INGLES = {
+  regra: 'rule',
+  motivo: 'reason',
+  arquivo: 'file',
+  ponteiro: 'pointer',
+  servidor: 'server',
+}
+const DO_INGLES = new Map(Object.entries(CHAVES_EM_INGLES).map(([pt, en]) => [en, pt]))
+
+/**
+ * One line with its keys in the names this file uses, and `nome`, which gives a key back
+ * in the language of the line: a message that says `regra` to somebody who wrote `rule`
+ * sends them looking for a key they never saw.
+ */
+function lerChaves(objeto) {
+  const v = {}
+  let ingles = false
+  let repetida = null
+  for (const [chave, valor] of Object.entries(objeto)) {
+    const interna = DO_INGLES.get(chave) ?? chave
+    if (interna !== chave) ingles = true
+    if (Object.hasOwn(v, interna)) repetida = interna
+    v[interna] = valor
+  }
+  return { v, repetida, nome: (k) => (ingles ? (CHAVES_EM_INGLES[k] ?? k) : k) }
+}
+
 const ID_DE_OBJETO = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const VALIDA_CAMPO = {
   arquivo: (v) => typeof v === 'string' && v.length > 0,
@@ -1374,23 +1411,28 @@ export function lerAllowlist(dir) {
           erro(`duplicate key ${escaparSaida(r.duplicatas[0].ponteiro, { limite: 40 })}`)
           continue
         }
-        const v = r.valor
-        if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+        if (r.valor === null || typeof r.valor !== 'object' || Array.isArray(r.valor)) {
           erro('each line must be one JSON object')
           continue
         }
+        const { v, repetida, nome } = lerChaves(r.valor)
+        if (repetida) {
+          erro(`${repetida} and ${CHAVES_EM_INGLES[repetida]} are the same key, given twice`)
+          continue
+        }
         if (!REGRAS_DA_ALLOWLIST.includes(v.regra)) {
-          erro(`regra must be one of ${REGRAS_DA_ALLOWLIST.join(', ')}`)
+          erro(`${nome('regra')} must be one of ${REGRAS_DA_ALLOWLIST.join(', ')}`)
           continue
         }
         const pontosDoMotivo = typeof v.motivo === 'string' ? [...v.motivo].length : 0
         if (typeof v.motivo !== 'string' || v.motivo.trim() === '' || pontosDoMotivo > 200) {
-          erro('motivo must be a string of 1 to 200 characters that says why')
+          erro(`${nome('motivo')} must be a string of 1 to 200 characters that says why`)
           continue
         }
         if (normalizarMotivo(v.motivo).includes(normalizarMotivo(MOTIVO_A_ESCREVER))) {
+          const opcao = nome('motivo') === 'motivo' ? '--sugerir-allowlist' : '--suggest-allowlist'
           erro(
-            'motivo is the placeholder --sugerir-allowlist prints: write why a person accepted it',
+            `${nome('motivo')} is the placeholder ${opcao} prints: write why a person accepted it`,
           )
           continue
         }
@@ -1401,14 +1443,13 @@ export function lerAllowlist(dir) {
           (f) => f.length === chaves.length && [...f].sort().every((k, i) => k === chaves[i]),
         )
         if (!forma) {
-          erro(
-            'the key must be exactly one of {arquivo, oid} | {commit} | {arquivo, ponteiro, sha256} | {arquivo, servidor, sha256}',
-          )
+          const formas = FORMAS_DE_CHAVE.map((f) => `{${f.map(nome).join(', ')}}`)
+          erro(`the key must be exactly one of ${formas.join(' | ')}`)
           continue
         }
         const invalido = forma.find((campo) => !VALIDA_CAMPO[campo](v[campo]))
         if (invalido) {
-          erro(`${invalido} has an invalid value`)
+          erro(`${nome(invalido)} has an invalid value`)
           continue
         }
         const registro = { linha: n + 1, regra: v.regra, motivo: v.motivo, forma }
@@ -1496,12 +1537,19 @@ export function notasDaAllowlist(allowlist, regra, usouAlguma) {
   return notas
 }
 
-/** The reprova of a malformed allowlist, in the words control.mjs prints, or null. */
-export function allowlistMalformada(allowlist) {
+/**
+ * The reprova of a malformed allowlist, in the words control.mjs prints, or null. The
+ * lines go into the report of `r`, when it asked for one.
+ */
+export function allowlistMalformada(allowlist, r) {
   if (!allowlist.erros.length) return null
-  const erros = allowlist.erros.map(
-    (x) => `${NOME_DA_ALLOWLIST}:${x.linha}:${x.coluna} ${escaparSaida(x.mensagem)}`,
+  const erros = allowlist.erros.map((x) =>
+    achado(
+      { caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna },
+      escaparSaida(x.mensagem),
+    ),
   )
+  relatar(r, FALHA, erros)
   return `${NOME_DA_ALLOWLIST} is malformed, and that is never exempt: ${resumir(erros)}`
 }
 

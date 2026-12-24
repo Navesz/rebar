@@ -870,6 +870,54 @@ describe('lerAllowlist', () => {
     )
   })
 
+  test('the English keys say the same, and the same key in both languages is refused', () => {
+    const [sha256, chave] = ['b'.repeat(64), { arquivo: 'a.js', oid }]
+    const texto = [
+      linha({ rule: 'control-bytes', reason: 'read it', file: 'a.js', oid }),
+      linha({
+        rule: 'agent-config-exec',
+        reason: 'read it',
+        file: 'a.json',
+        pointer: '/a',
+        sha256,
+      }),
+      linha({
+        rule: 'mcp-server-launch',
+        reason: 'read it',
+        file: '.mcp.json',
+        server: 'x',
+        sha256,
+      }),
+      // One line may mix the two, since each key stands alone.
+      linha({ regra: 'hidden-unicode', reason: 'read it', arquivo: 'a.js', oid }),
+      linha({ rule: 'control-bytes', regra: 'hidden-unicode', reason: 'read it', ...chave }),
+      linha({ rule: 'nope', reason: 'read it', file: 'a.js', oid }),
+      linha({ rule: 'control-bytes', reason: 'read it', file: 'a.js' }),
+      linha({ rule: 'control-bytes', reason: MOTIVO_A_ESCREVER, file: 'a.js', oid }),
+    ].join('\n')
+    const lista = lerAllowlist(repositorio([{ caminho: NOME_DA_ALLOWLIST, conteudo: texto }]))
+    assert.deepEqual(
+      lista.entradas.map((e) => [e.linha, e.regra, e.forma.join('+')]),
+      [
+        [1, 'control-bytes', 'arquivo+oid'],
+        [2, 'agent-config-exec', 'arquivo+ponteiro+sha256'],
+        [3, 'mcp-server-launch', 'arquivo+servidor+sha256'],
+        [4, 'hidden-unicode', 'arquivo+oid'],
+      ],
+    )
+    assert.equal(lista.aceita('control-bytes', chave), true)
+    assert.equal(
+      lista.aceita('mcp-server-launch', { arquivo: '.mcp.json', servidor: 'x', sha256 }),
+      true,
+    )
+    // The message speaks the language of the line it is about.
+    const [dupla, regra, forma, motivo] = lista.erros.map((e) => e.mensagem)
+    assert.match(dupla, /^regra and rule are the same key, given twice$/)
+    assert.match(regra, /^rule must be one of /)
+    assert.match(forma, /\{file, oid\} \| \{commit\} \| \{file, pointer, sha256\}/)
+    assert.match(motivo, /^reason is the placeholder --suggest-allowlist prints/)
+  })
+
   test('the placeholder motivo --sugerir-allowlist prints is refused, spaced, cased or extended', () => {
     // A line pasted as printed would exempt a finding no person looked at. The
     // refusal is the malformed-line path, so every injection rule fails on it.
@@ -1008,10 +1056,10 @@ describe('posicao, onde, resumir, impressao', () => {
 
 describe('the sources of reader.mjs and formats.mjs', () => {
   test('hold no raw control or invisible character, and import only what the mirrors carry', () => {
-    // The gate copies tooling/security whole into its mirrors; anything else
-    // imported dies there with ERR_MODULE_NOT_FOUND.
+    // The gate copies tooling/security and tooling/report whole into its mirrors;
+    // anything else imported dies there with ERR_MODULE_NOT_FOUND.
     const permitidos =
-      /^(?:node:[a-z/_]+|\.\.\/texto-seguro\.mjs|\.\.\/\.\.\/rebar-check\/index\.mjs|\.\/formats\.mjs)$/
+      /^(?:node:[a-z/_]+|\.\.\/texto-seguro\.mjs|\.\.\/\.\.\/report\/achado\.mjs|\.\.\/\.\.\/rebar-check\/index\.mjs|\.\/formats\.mjs)$/
     for (const nome of ['reader.mjs', 'formats.mjs', 'prove-reader.mjs', 'prove-formats.mjs']) {
       const texto = readFileSync(new URL(`./${nome}`, import.meta.url), 'utf8')
       const sujos = [...texto]

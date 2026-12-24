@@ -119,10 +119,10 @@
 //   node scan-secret.mjs --staged     only what is staged (hook)
 //   node scan-secret.mjs --json
 //
-// Escape hatch, right after the finding on its line (within 256 characters):  // rebar-segredo-ok: <reason>
-// The token stays Portuguese on purpose: it is a CONTRACT with the user, already
-// written into the audited repositories. Renaming it voids every escape already
-// in place. Without a written reason it does not count — suppression without
+// Escape hatch, right after the finding on its line (within 256 characters):  // rebar-secret-ok: <reason>
+// `rebar-segredo-ok:` is the first spelling and means the same. It stays on purpose:
+// it is a CONTRACT with the user, already written into the audited repositories, and
+// renaming it would void every escape already in place. Without a written reason it does not count — suppression without
 // justification is exactly the workaround this tool exists to prevent.
 
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -218,16 +218,16 @@ const RE_IGNORAVEL_G = new RegExp(`[${CLASSE_IGNORAVEL}]`, 'gu')
 /** `<U+XXXX>`: uppercase hex, at least 4 digits, the form texto-seguro prints. */
 const rotuloDoCodigo = (cp) => `<U+${cp.toString(16).toUpperCase().padStart(4, '0')}>`
 
-// The token stays Portuguese, and it is not prose: it is the escape hatch
-// already written into the audited repositories. Renaming it voids every escape
-// in place — see the header.
+// Two spellings of one token. The Portuguese one is not prose: it is the escape hatch
+// already written into the audited repositories, and renaming it voids every escape in
+// place — see the header. The English one is what the report tells a stranger to write.
 //
 // The reason must START with a character that is neither whitespace nor
 // default-ignorable. `\s*\S+` accepted a lone U+200B as the justification, a
 // reason nobody can read. Measured: 0 of the 36 markers in 25 repositories have
 // an empty or invisible reason, so the tightening voids none of them.
 const MARCA_LIBERACAO = new RegExp(
-  'rebar-segredo-ok:[\\s' + CLASSE_IGNORAVEL + ']*[^\\s' + CLASSE_IGNORAVEL + ']',
+  'rebar-(?:secret|segredo)-ok:[\\s' + CLASSE_IGNORAVEL + ']*[^\\s' + CLASSE_IGNORAVEL + ']',
   'gu',
 )
 
@@ -1881,7 +1881,7 @@ if (comoJson) {
     console.error(
       '\n  A secret that already entered history is not removed by a new commit:\n' +
         '  it has to be ROTATED. Rewriting history comes after, not instead.\n' +
-        '  False positive: right after it, on the same line:  // rebar-segredo-ok: <reason>\n',
+        '  False positive: right after it, on the same line:  // rebar-secret-ok: <reason>\n',
     )
   }
 }

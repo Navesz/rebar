@@ -35,6 +35,7 @@
 // A finding prints the position, the kind of token and the `<U+XXXX>` of the
 // letter from the minority script, never the token or the URL.
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { ESCRITAS_DE_LETRA } from './escritas-tabelas.mjs'
 import { FORMATO_POR_EXTENSAO, lerJsonc, lerManifestoNpm, lerToml, lerYaml } from './formats.mjs'
@@ -424,7 +425,7 @@ const lerComo = {
 export function checarMixedScript(r) {
   const indice = lerIndice(r.dir)
   const allowlist = lerAllowlist(r.dir)
-  const malformada = allowlistMalformada(allowlist)
+  const malformada = allowlistMalformada(allowlist, r)
   if (malformada) return malformada
   if (indice.semGit) return na('no URL, package manifest or agent config tracked')
 
@@ -520,14 +521,16 @@ export function checarMixedScript(r) {
       const local = lugar
         ? onde(e.caminho, lugar.linha, lugar.coluna)
         : `${escaparSaida(e.caminho)} (${a.tipo})`
-      const item = `${local} ${a.tipo} mixes writing systems at ${rotulo(a.cp)}`
+      const texto = `${a.tipo} mixes writing systems at ${rotulo(a.cp)}`
+      const item = `${local} ${texto}`
       if (vistos.has(item)) continue
       vistos.add(item)
-      itens.push(item)
+      itens.push(achado({ caminho: e.caminho, ...lugar }, texto, item))
     }
   }
 
   if (itens.length) {
+    relatar(r, FALHA, itens)
     return (
       `${itens.length} token(s) mixing writing systems: ${resumir(itens)} — a letter of another ` +
       'alphabet makes a different host or name that reads the same; write it in one script, or ' +
@@ -535,6 +538,7 @@ export function checarMixedScript(r) {
     )
   }
   const notas = notasDaAllowlist(allowlist, 'mixed-script-token', usouAlguma)
+  relatar(r, AVISO, notas)
   if (!candidatos)
     return notas.length
       ? { nota: notas.join(' · ') }

@@ -156,8 +156,12 @@ function lockDoGhAw({ papeis, comentario = '' } = {}) {
   return `${linhas.join('\n')}\n`
 }
 
-const analisar = (arquivos, opcoes) =>
-  achadosDosWorkflows(new Map(Object.entries(arquivos)), TABELAS, opcoes)
+// An item's text is a finding with a place of its own; the proofs read the sentence the
+// rule prints, which is what it turns into when it is joined.
+const analisar = (arquivos, opcoes) => {
+  const r = achadosDosWorkflows(new Map(Object.entries(arquivos)), TABELAS, opcoes)
+  return { ...r, itens: r.itens.map((x) => ({ ...x, texto: String(x.texto) })) }
+}
 const umWorkflow = (w) => analisar({ '.github/workflows/w.yml': w })
 
 /** The verdicts of one workflow's items, in order. */

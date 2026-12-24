@@ -65,7 +65,9 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { styleText } from 'node:util'
+import { AVISO, FALHA, achado, lugarNoBruto, relatar } from '../report/achado.mjs'
+import { COMUNS, ajudaDasOpcoes, lerArgumentos } from '../report/opcoes.mjs'
+import { emitir } from '../report/saida.mjs'
 import {
   lerRepo,
   listaDeRegras,
@@ -99,6 +101,7 @@ import { checarMcpIntegrity } from './injection/mcp-integrity.mjs'
 import { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, checarMcpLaunch } from './injection/mcp-launch.mjs'
 import { checarProvenance } from './injection/proveniencia.mjs'
 import {
+  CHAVES_EM_INGLES,
   FORMAS_DE_CHAVE,
   MOTIVO_A_ESCREVER,
   NOME_DA_ALLOWLIST,
@@ -294,6 +297,34 @@ function varrerSegredos(dir) {
   return dados
 }
 
+/**
+ * The scanner names its patterns in Portuguese, and those names are in every `--json`
+ * a CI already reads. This is what the report calls each one. A pattern the scanner
+ * gains and nobody adds here fails `prove-report.mjs`.
+ */
+export const ESPECIES = {
+  'chave-privada': 'private-key',
+  'aws-access-key-id': 'aws-access-key-id',
+  'github-token': 'github-token',
+  'github-pat': 'github-pat',
+  'gitlab-token': 'gitlab-token',
+  'slack-token': 'slack-token',
+  'google-api-key': 'google-api-key',
+  'google-oauth-secret': 'google-oauth-secret',
+  stripe: 'stripe-key',
+  sendgrid: 'sendgrid-key',
+  'npm-token': 'npm-token',
+  'huggingface-token': 'huggingface-token',
+  'chave-de-api': 'api-key',
+  jwt: 'jwt',
+  'aws-secret-key': 'aws-secret-key',
+  'string-de-conexao': 'connection-string',
+  'senha-em-conexao': 'connection-password',
+  'credencial-atribuida': 'assigned-credential',
+  'credencial-atribuida-sem-aspas': 'assigned-credential',
+  'cabecalho-autorizacao': 'authorization-header',
+}
+
 // ══════════════════════════════════════════════════════════════════════ rules
 
 // `classe: 'determinística'` is a VALUE, not prose. It is read outside this
@@ -343,6 +374,10 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'no .env tracked by git',
+    falha: ['.env file tracked by git', '.env files tracked by git'],
+    porque: 'Its values are in every clone, and deleting the file leaves them in the history.',
+    conserto:
+      'Change the values, take the file out with git rm --cached, and add it to .gitignore.',
     /**
      * The most common class in the whole inventory: a versioned secret shows up
      * in 7 of the 16 videos. This is its cheapest slice — a `git ls-files`.
@@ -369,6 +404,11 @@ export const REGRAS = [
         return !EXEMPLO.test(nome)
       })
       if (!alvos.length) return null
+      relatar(
+        r,
+        FALHA,
+        alvos.map((a) => achado(a, 'tracked by git')),
+      )
       return (
         `${alvos.length} tracked .env file(s): ${alvos.join(', ')} — ` +
         'deleting is not enough, the secret is already in history; rotate the credential'
@@ -382,6 +422,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'no framework protection turned off by a literal',
+    falha: ['protection switched off', 'protections switched off'],
+    porque: 'The code ships with it off.',
+    conserto: 'Turn it back on, and keep any exception inside local development.',
     /**
      * The cheapest gap the inventory audit found, and it was not even in the
      * inventory: no video showed it, but it is the most deterministic pattern
@@ -416,6 +459,9 @@ export const REGRAS = [
       if (!alvos.length) return na('no code or configuration file')
 
       const achados = []
+      const crus = new Map(r.fontes || [])
+      const lugar = (rel, trecho) =>
+        lugarNoBruto(rel, crus.get(rel) ?? ler(r.dir, rel) ?? '', trecho, semComentarioNemImport)
       for (const [rel, t] of alvos) {
         for (const [padrao, motivo] of DESLIGAM) {
           // THE MATCHED TEXT, and not a copy of it typed into the table. The
@@ -423,15 +469,30 @@ export const REGRAS = [
           // -- except that the literal is now what IS in the audited file, with
           // the spacing it really has.
           const casou = padrao.exec(t)
-          if (casou) achados.push(`${rel}: ${casou[0].trim()} — ${motivo}`)
+          if (!casou) continue
+          const literal = casou[0].trim()
+          achados.push(
+            achado(
+              lugar(rel, literal),
+              `${escaparSaida(literal, { limite: 80 })}: ${motivo}`,
+              `${rel}: ${literal} — ${motivo}`,
+            ),
+          )
         }
         // DEBUG on only counts alongside an open host: `DEBUG = True` by itself
         // is the development default, and flagging it paints every settings.py.
         if (/^\s*DEBUG\s*=\s*True/m.test(t) && /ALLOWED_HOSTS\s*=\s*\[\s*['"]\*['"]/.test(t)) {
-          achados.push(`${rel}: DEBUG = True with ALLOWED_HOSTS = ['*'] — debug mode exposed`)
+          achados.push(
+            achado(
+              lugar(rel, /^\s*(DEBUG\s*=\s*True)/m.exec(t)[1]),
+              "DEBUG = True with ALLOWED_HOSTS = ['*']: debug mode exposed",
+              `${rel}: DEBUG = True with ALLOWED_HOSTS = ['*'] — debug mode exposed`,
+            ),
+          )
         }
       }
       if (!achados.length) return null
+      relatar(r, FALHA, achados)
       return `${achados.length} protection(s) turned off: ${achados.join(' · ')}`
     },
   },
@@ -442,6 +503,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'password never compared in plain text nor by a fast hash',
+    falha: ['password handled without a slow hash', 'passwords handled without a slow hash'],
+    porque: 'If the table leaks, the passwords can be recovered from it.',
+    conserto: 'Store and compare with bcrypt, argon2 or scrypt.',
     /**
      * Third most common class in the inventory — 4 of the 16 videos. Chosen
      * ahead of `mass-assignment`, which shows up in 5, for a cost reason: mass
@@ -493,18 +557,40 @@ export const REGRAS = [
       )
 
       const achados = []
+      const crus = new Map(r.fontes)
+      const anotar = (rel, trecho, texto, legado) =>
+        achados.push(
+          achado(
+            lugarNoBruto(rel, crus.get(rel) ?? '', trecho, semComentarioNemImport),
+            texto,
+            `${rel}: ${legado}`,
+          ),
+        )
       let viuAuth = false
       for (const [rel, t] of fontes) {
         const falaDeSenha = new RegExp(SENHA, 'i').test(t)
         if (falaDeSenha) viuAuth = true
 
-        if (COMPARA.test(t)) achados.push(`${rel}: password compared with === (plain text)`)
-        else if (falaDeSenha && RAPIDA.test(t) && !LENTA.test(t)) {
-          achados.push(`${rel}: fast hash on a password path, no bcrypt/argon2/scrypt in the file`)
-        }
+        const compara = COMPARA.exec(t)
+        const rapida = RAPIDA.exec(t)
+        if (compara)
+          anotar(
+            rel,
+            compara[0],
+            'compared in plain text',
+            'password compared with === (plain text)',
+          )
+        else if (falaDeSenha && rapida && !LENTA.test(t))
+          anotar(
+            rel,
+            rapida[0],
+            'a fast hash, with no bcrypt, argon2 or scrypt in this file',
+            'fast hash on a password path, no bcrypt/argon2/scrypt in the file',
+          )
       }
       if (!viuAuth) return na('no code touches a password')
       if (!achados.length) return null
+      relatar(r, FALHA, achados)
       return `${achados.length} occurrence(s): ${achados.join(' · ')}`
     },
   },
@@ -515,6 +601,11 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'no credential written into a file git tracks',
+    falha: ['credential in a tracked file', 'credentials in tracked files'],
+    aviso: ['stand-in value, not counted', 'stand-in values, not counted'],
+    porque: 'Everyone with a clone has it, and deleting the line leaves it in the history.',
+    conserto:
+      'Revoke it where it was issued. If it is fake, write rebar-secret-ok: and the reason after it, on the same line.',
     /**
      * THE MEASUREMENT THAT OPENED THIS RULE. A repository was built with four
      * credentials of real shape — an AWS access key, a GitHub token, an LLM API
@@ -614,6 +705,23 @@ export const REGRAS = [
         ? `${fracos.length} value(s) that name themselves as a stand-in, in a test, a document or a ` +
           `comment: ${resumir(fracos.map(onde))}`
         : ''
+      const noRelatorio = (lista) =>
+        lista.map((a) =>
+          achado(
+            a,
+            (ESPECIES[a.regra] ?? a.regra) +
+              (a.invisiveis?.length ? `, with hidden ${a.invisiveis.join('')}` : ''),
+          ),
+        )
+      relatar(r, FALHA, noRelatorio(achados))
+      relatar(r, AVISO, noRelatorio(fracos))
+      if (achados.length)
+        relatar(
+          r,
+          AVISO,
+          ilegiveis.map((x) => `not read whole: ${x}`),
+        )
+
       const cobertura = naoLidos
         ? ` · this verdict does not cover ${naoLidos} file(s) the scanner could not read whole`
         : ''
@@ -657,6 +765,12 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'no known hidden-Unicode signature in tracked text, file names or commit messages',
+    falha: [
+      'place with characters a reviewer cannot see',
+      'places with characters a reviewer cannot see',
+    ],
+    porque: 'A model reads them, and a pull request does not show them.',
+    conserto: 'Delete them. In code, write the escape sequence instead.',
     /**
      * A model reads code points and a pull request shows glyphs. The
      * Default_Ignorable_Code_Point set (4174 code points in UCD 17.0.0) is the
@@ -698,6 +812,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'no known terminal-control signature in tracked text',
+    falha: ['terminal control character in the text', 'terminal control characters in the text'],
+    porque: 'A terminal acts on them, and can hide text the model still reads.',
+    conserto: 'Delete them. In code, write the escape sequence instead.',
     /**
      * A C0 or C1 control in a tracked text file acts on the terminal that prints
      * it: a colour sequence conceals what follows, a backspace or a bare carriage
@@ -728,6 +845,14 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'no known agent setting that runs a command or widens approval',
+    falha: [
+      'agent setting that runs a command or widens approval',
+      'agent settings that run a command or widen approval',
+    ],
+    aviso: ['agent setting to read once', 'agent settings to read once'],
+    porque:
+      'A client obeys it when the folder opens or the session starts, before anyone reads it.',
+    conserto: 'Read what it does. To accept one on purpose, --suggest-allowlist writes the entry.',
     /**
      * A cloned repository can carry the settings an AI client obeys before
      * anyone types a command: a helper that runs in a non-interactive session,
@@ -766,6 +891,10 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'every MCP server launch in versioned config is the template or allowlisted',
+    falha: ['MCP server nobody accepted', 'MCP servers nobody accepted'],
+    porque: 'The client starts this program on your machine when it opens the project.',
+    conserto:
+      'Read the command, then remove the server or accept it: --suggest-allowlist writes the entry.',
     /**
      * A versioned MCP configuration is a program the client starts on the
      * developer's machine, and headless and cloud sessions load project servers
@@ -793,6 +922,16 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'no agent CLI started with its approval switch turned off',
+    falha: [
+      'agent started with its approval switched off',
+      'agents started with their approval switched off',
+    ],
+    aviso: [
+      'agent with its approval off, where nothing starts it alone',
+      'agents with approval off, where nothing starts them alone',
+    ],
+    porque: 'It acts on the machine without asking, and nobody is asked before this place runs.',
+    conserto: 'Drop the switch, or accept it on purpose: --suggest-allowlist writes the entry.',
     /**
      * Two supply-chain incidents used exactly this shape. The Nx s1ngularity
      * release (August 2025) shipped an install script that looked for agent
@@ -830,6 +969,14 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'no AI agent step in a workflow that outside text reaches with power to act',
+    falha: ['AI step that outside text can steer', 'AI steps that outside text can steer'],
+    aviso: [
+      'AI step that outside text reaches, with nothing found to act with',
+      'AI steps that outside text reaches, with nothing found to act with',
+    ],
+    porque: 'Whoever can open an issue or a comment writes part of what this agent reads.',
+    conserto:
+      'Check who triggered it before the step runs, or take away its shell, secrets and write scopes.',
     /**
      * An agent step in a GitHub workflow reads the issue, comment or pull
      * request that started it, and any account can write that text. PromptPwnd
@@ -877,6 +1024,12 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'no escaped terminal control in an MCP server file',
+    falha: [
+      'escaped terminal control in an MCP server',
+      'escaped terminal controls in an MCP server',
+    ],
+    porque: 'A tool description can hide text from you that the model reads.',
+    conserto: 'Build the text without the control.',
     /**
      * Trail of Bits showed terminal control sequences inside MCP tool
      * descriptions, hidden from the person using a coding agent and read in full
@@ -902,6 +1055,12 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'no hidden Markdown region addressed to an agent',
+    falha: [
+      'hidden Markdown text addressed to an agent',
+      'hidden Markdown texts addressed to an agent',
+    ],
+    porque: 'The rendered page drops it, and the agent reads the raw file.',
+    conserto: 'Make it visible, or delete it.',
     /**
      * GitHub renders a Markdown file with its HTML comments and unused link
      * definitions removed, and an agent reads the raw file, so a sentence can
@@ -935,6 +1094,12 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'an AGENTS.md carrying the rebar generator marker matches a template rebar generated',
+    falha: [
+      'file that claims rebar generated it, and rebar did not',
+      'files that claim rebar generated them, and rebar did not',
+    ],
+    porque: 'A reviewer skips a file that says a tool wrote it.',
+    conserto: 'If somebody edited it by hand, delete the marker line.',
     /**
      * The generator marks the AGENTS.md it writes. Until 2026-09-13 it trusted
      * that marker anywhere in the file and copied a third-party Next.js block into
@@ -963,6 +1128,9 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'no URL, host, package name or config identifier mixing writing systems',
+    falha: ['name that mixes alphabets', 'names that mix alphabets'],
+    porque: 'One foreign letter makes another address that looks the same.',
+    conserto: 'Write it in one alphabet.',
     /**
      * One letter from another alphabet turns a host or a package name into a
      * different one that reads the same: Daniel Stenberg showed an AI-written
@@ -989,6 +1157,9 @@ export const REGRAS = [
     nivel: 'N1',
     titulo:
       'no script that gained a download or shell pipe, no Python module shadowing the standard library',
+    falha: ['change in what running a script does', 'changes in what running a script does'],
+    porque: 'An agent told to run the tests runs this too.',
+    conserto: 'Read what it runs now, and rename a Python file that shadows the standard library.',
     /**
      * An instruction file says to run the tests and the agent obeys, so the
      * injection can change what the tests run instead of touching the
@@ -1018,6 +1189,10 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'the rebar MCP server a tracked config launches is a version rebar shipped',
+    falha: ['problem with the rebar MCP server file', 'problems with the rebar MCP server file'],
+    aviso: ['note about the rebar MCP server file', 'notes about the rebar MCP server file'],
+    porque: 'The client runs this file in every session.',
+    conserto: 'Restore a version rebar generated, or launch your own under another file name.',
     /**
      * The client starts `.rebar/mcp.mjs` on every session, and headless sessions
      * start project servers without asking. mcp-server-launch pins the launch
@@ -1048,6 +1223,9 @@ export const REGRAS = [
     nivel: 'N4',
     titulo:
       'no workflow, MCP config, package script or agent instruction runs a git or tarball package without a commit pin',
+    falha: ['remote package run without a commit pin', 'remote packages run without a commit pin'],
+    porque: 'A push over there changes what runs here, with no diff in this repository.',
+    conserto: 'Pin the full commit: #<commit> on a git spec, or the tarball of that commit.',
     /**
      * A branch, a tag or no ref at all runs whatever the remote repository holds
      * at the instant the job starts, so a push there changes what this
@@ -1098,7 +1276,16 @@ function avaliar(dir, filtro, { sugerir = false } = {}) {
   // against what each proof case declares. They stay in Portuguese: translated,
   // every side of every case reads as a state that does not exist.
   const resultados = aRodar.map((regra) => {
-    const base = { id: regra.id, titulo: regra.titulo, classe: regra.classe, nivel: regra.nivel }
+    const achados = []
+    // The findings of this rule as data, for the report. See `relatar`.
+    r.achados = achados
+    const base = {
+      id: regra.id,
+      titulo: regra.titulo,
+      classe: regra.classe,
+      nivel: regra.nivel,
+      achados,
+    }
     let saida
     try {
       saida = regra.checar(r)
@@ -1174,7 +1361,8 @@ function jsonSeguro(valor) {
  * server name is longer than LIMITE_DA_CHAVE is counted, not printed: a
  * suggestion has to carry that text whole to match, and a repository chooses it.
  */
-function linhasSugeridas(avaliacao) {
+function linhasSugeridas(avaliacao, emIngles) {
+  const nome = (k) => (emIngles ? (CHAVES_EM_INGLES[k] ?? k) : k)
   const allowlist = lerAllowlist(avaliacao.dir)
   const reprovadas = new Set(
     avaliacao.resultados.filter((x) => x.estado === 'reprovou').map((x) => x.id),
@@ -1191,9 +1379,9 @@ function linhasSugeridas(avaliacao) {
         (f) => f.length === campos.length && f.every((k) => typeof chave[k] === 'string'),
       )
       if (!forma) continue
-      const objeto = { regra }
-      for (const k of forma) objeto[k] = chave[k]
-      objeto.motivo = MOTIVO_A_ESCREVER
+      const objeto = { [nome('regra')]: regra }
+      for (const k of forma) objeto[nome(k)] = chave[k]
+      objeto[nome('motivo')] = MOTIVO_A_ESCREVER
       const linha = jsonSeguro(objeto)
       if (vistas.has(linha)) continue
       vistas.add(linha)
@@ -1214,31 +1402,14 @@ function linhasSugeridas(avaliacao) {
   return { linhas, longas: longas.size, malformadas: allowlist.erros.length }
 }
 
-const c = process.stdout.isTTY && !process.env.NO_COLOR
-// Colour from `node:util`, with no control character in this file at all.
-// Until 2026-09-12 this line held two raw U+001B bytes, the only raw control
-// character among the 493 files rebar tracks, so control-bytes failed rebar on
-// its own colour helper. The next fix spelled the escape as text, and then
-// tooling/security/prove-table.mjs, which holds every injection table against
-// the RAW text of this file, comments included, matched it: one of the escaped forms
-// mcp-ansi-escape looks for. That rule would not fire here (this file is no
-// server), but a ruler that ships a sample of what its own table hunts is the
-// defect the table proof exists to stop. `validateStream: false` keeps the
-// decision where it was, in `c`; Node versions before 22.13 ignore the option
-// and always colour, which is the same thing.
-const cor = (formato, s) => (c ? styleText(formato, s, { validateStream: false }) : s)
-const verde = (s) => cor('green', s)
-const vermelho = (s) => cor('red', s)
-const fraco = (s) => cor('gray', s)
-
 // Room for a motivo that lists 12 findings with their paths, which is what the
 // rules print at most, and short enough that one hostile path cannot flood a
 // CI log or an MCP answer.
 const LIMITE_DE_TEXTO = 4000
 
 /**
- * The evaluation as it may be SHOWN: every string that came from the target
- * passes through `escaparSaida`, the same in the scoreboard and in `--json`.
+ * The evaluation as `--json` shows it: every string that came from the target
+ * passes through `escaparSaida`, as in every other output.
  *
  * The rules report file names, commit messages and config keys of a repository
  * that may be hostile. Printed raw, a name with a line break forges a `✓` or `⚠`
@@ -1255,7 +1426,7 @@ function paraSaida(a) {
   const longo = (s) => escaparSaida(s, { limite: LIMITE_DE_TEXTO })
   const nome = curto(a.nome)
   if (a.erro) return { ...a, nome, erro: longo(a.erro) }
-  const resultados = a.resultados.map((x) => ({
+  const resultados = a.resultados.map(({ achados, ...x }) => ({
     ...x,
     ...(x.motivo !== undefined && { motivo: longo(x.motivo) }),
     ...(x.nota !== undefined && { nota: longo(x.nota) }),
@@ -1263,31 +1434,15 @@ function paraSaida(a) {
   return { ...a, nome, resultados }
 }
 
-function imprimir(a) {
-  console.log(`\nrebar-security · ${a.nome}`)
-  if (a.erro) {
-    console.log(`  ${vermelho('✗')} ${a.erro}`)
-    return
-  }
-  const largura = Math.max(...a.resultados.map((x) => x.id.length))
-  for (const x of a.resultados) {
-    const marca = {
-      passou: verde('✓'),
-      reprovou: vermelho('✗'),
-      na: fraco('–'),
-      quebrou: vermelho('!'),
-    }[x.estado]
-    const motivo =
-      x.estado === 'passou' ? '' : `  ${x.estado === 'na' ? fraco(x.motivo) : x.motivo}`
-    console.log(`  ${marca} ${x.id.padEnd(largura)}  ${x.titulo}${motivo}`)
-    // The `⚠` opens the line because that is what the gate matches on.
-    if (x.nota) console.log(`  ⚠ ${' '.repeat(largura)}  ${x.nota}`)
-  }
-  const aplicaveis = a.resultados.filter((x) => x.estado === 'passou' || x.estado === 'reprovou')
-  const passaram = aplicaveis.filter((x) => x.estado === 'passou').length
-  const naS = a.resultados.filter((x) => x.estado === 'na').length
-  console.log(`  ${passaram} of ${aplicaveis.length}${naS ? `  ·  ${naS} not applicable` : ''}`)
-}
+export const OPCOES = [
+  ...COMUNS,
+  {
+    nome: 'suggest-allowlist',
+    ajuda: `write the entries ${NOME_DA_ALLOWLIST} would need, to edit and review`,
+  },
+  // The name it had first, and the one that prints the first names of the keys.
+  { nome: 'sugerir-allowlist' },
+]
 
 const AJUDA = `rebar-security: known prompt-injection signatures, secrets and switched-off defenses in
 what a repository versions. It runs offline, starts nothing it finds, and writes nothing.
@@ -1297,13 +1452,7 @@ Usage
   rebar-security [path ...]     read one repository or several (default: this folder)
 
 Options
-  --rule=<id>            run one rule
-  --heuristics           a failed heuristic also exits 1
-  --json                 the same result as data
-  --sugerir-allowlist    print ready lines for ${NOME_DA_ALLOWLIST}, to edit and review
-  --list-rules           every rule, with its class and level
-  -v, --version          print the version
-  -h, --help             print this
+${ajudaDasOpcoes(OPCOES)}
 
 Exit codes
   0    everything that applies passed
@@ -1319,20 +1468,16 @@ function principal(argv) {
     else console.log(listaDeRegras('rebar-security', REGRAS))
     return 0
   }
-  const json = argv.includes('--json')
-  const heuristicasBarram = argv.includes('--heuristics')
-  const regraArg = argv.find((a) => a.startsWith('--rule='))
-  const filtro = regraArg ? regraArg.slice('--rule='.length) : null
-
-  const sugerir = argv.includes('--sugerir-allowlist')
-  const desconhecida = argv.find(
-    (a) => a.startsWith('-') && !/^--(json|heuristics|rule=|sugerir-allowlist$)/.test(a),
-  )
-  if (desconhecida) {
-    console.error(`rebar-security: unknown option: ${escaparSaida(desconhecida)}`)
+  const { valores, alvos, erro } = lerArgumentos(argv, OPCOES)
+  if (erro) {
+    console.error(`rebar-security: ${escaparSaida(erro)}`)
     console.error('                rebar-security --help lists what it takes')
     process.exit(2)
   }
+  const heuristicasBarram = valores.heuristics === true
+  const filtro = valores.rule ?? null
+  const emIngles = valores['suggest-allowlist'] === true
+  const sugerir = emIngles || valores['sugerir-allowlist'] === true
   if (filtro && !REGRAS.some((x) => x.id === filtro)) {
     console.error(`rebar-security: unknown rule: ${escaparSaida(filtro)}`)
     // `disponíveis:` stays in Portuguese and at column 0: it is the line prefix
@@ -1345,13 +1490,14 @@ function principal(argv) {
     process.exit(2)
   }
 
-  const alvos = argv.filter((a) => !a.startsWith('--'))
   if (sugerir) {
     // One repository, because the lines name its paths and blob ids; no --json,
     // because the output already is JSON Lines. Not offered through the MCP
     // server: an agent reading an answer is not handed ready exemptions.
-    if (json || alvos.length !== 1) {
-      console.error('rebar-security: --sugerir-allowlist takes one repository and no --json')
+    if (valores.json || valores.format || valores['sarif-file'] || alvos.length !== 1) {
+      console.error(
+        `rebar-security: --${emIngles ? 'suggest' : 'sugerir'}-allowlist takes one repository and no other format`,
+      )
       return 2
     }
     const a = avaliar(alvos[0], filtro, { sugerir: true })
@@ -1363,9 +1509,9 @@ function principal(argv) {
       console.error('rebar-security: a rule broke, so no allowlist line is suggested')
       return 127
     }
-    const { linhas, longas, malformadas } = linhasSugeridas(a)
+    const { linhas, longas, malformadas } = linhasSugeridas(a, emIngles)
     let cabecalho =
-      `# ${linhas.length} line(s) for ${NOME_DA_ALLOWLIST}. Replace every motivo before ` +
+      `# ${linhas.length} line(s) for ${NOME_DA_ALLOWLIST}. Replace every ${emIngles ? 'reason' : 'motivo'} before ` +
       'committing: the reader refuses the placeholder. Findings no entry can exempt are not ' +
       'listed; run the scoreboard again after adding them.'
     if (malformadas) {
@@ -1383,13 +1529,21 @@ function principal(argv) {
   if (!alvos.length) alvos.push('.')
 
   const avaliacoes = alvos.map((d) => avaliar(d, filtro))
+  // Two shapes of the same run: what `--json` has always printed, and the report.
+  //
   // `nota` is the same object rebar-check's `--json` carries, from the same
   // function, so a client reads the score of either ruler the same way. The MCP
   // server reads `a.nota.ok` from rebar-check's output, and this output had no
   // `nota` to read. The score is counted before escaping, which touches only text.
-  const exibidas = avaliacoes.map((a) => paraSaida(a.erro ? a : { ...a, nota: nota(a.resultados) }))
-  if (json) console.log(JSON.stringify(exibidas, null, 2))
-  else exibidas.forEach(imprimir)
+  emitir(avaliacoes, {
+    programa: 'rebar-security',
+    regras: REGRAS,
+    versao: versaoDoRebar(),
+    valores,
+    passe: 'no known signature',
+    jsonAntigo: () =>
+      avaliacoes.map((a) => paraSaida(a.erro ? a : { ...a, nota: nota(a.resultados) })),
+  })
 
   if (avaliacoes.some((a) => a.erro)) return 2
   const todos = avaliacoes.flatMap((a) => a.resultados)

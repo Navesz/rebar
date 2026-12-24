@@ -99,6 +99,7 @@
 import { posix } from 'node:path'
 
 import { semComentarioNemImport } from '../../rebar-check/index.mjs'
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { lerJsonc, lerYaml } from './formats.mjs'
 import { palavras as palavrasDeLancamento } from './mcp-launch.mjs'
@@ -107,7 +108,6 @@ import {
   lerAllowlist,
   sugerirEntrada,
   lerIndice,
-  onde,
   posicao,
   resumir,
   textosNoDisco,
@@ -3144,7 +3144,11 @@ export function checarBypass(r, tabelas) {
     if (aceito) usouEntrada = true
     return !aceito
   })
-  const item = (a) => `${onde(a.caminho, a.linha, a.coluna)} ${a.id} ${a.texto} (${a.rotulo})`
+  const item = (a) =>
+    achado(
+      { caminho: a.caminho, linha: a.linha, coluna: a.coluna },
+      `${a.id} ${a.texto} (${a.rotulo})`,
+    )
   const reprova = restantes.filter((a) => a.severidade === 'reprova')
   const avisa = restantes.filter((a) => a.severidade === 'avisa')
   // A finding inside the allowlist is never exempt, so no key is suggested for it.
@@ -3152,6 +3156,9 @@ export function checarBypass(r, tabelas) {
     if (a.caminho !== NOME_DA_ALLOWLIST)
       sugerirEntrada(r, REGRA, { arquivo: a.caminho, oid: a.oid })
   }
+
+  relatar(r, FALHA, reprova.map(item))
+  relatar(r, AVISO, avisa.map(item))
 
   const notas = []
   if (avisa.length) {
@@ -3181,6 +3188,8 @@ export function checarBypass(r, tabelas) {
   if (usouEntrada && permitidas.rastreada && !permitidas.cobertaPorCodeowners) {
     notas.push(`${NOME_DA_ALLOWLIST} is in use and no CODEOWNERS entry owns it`)
   }
+  // The first note is the list of warnings, which went in one by one above.
+  relatar(r, AVISO, avisa.length ? notas.slice(1) : notas)
 
   if (reprova.length || malformada) {
     const partes = []
@@ -3193,9 +3202,10 @@ export function checarBypass(r, tabelas) {
       )
     }
     if (malformada) {
-      const erros = permitidas.erros.map(
-        (x) => `${onde(NOME_DA_ALLOWLIST, x.linha, x.coluna)} ${x.mensagem}`,
+      const erros = permitidas.erros.map((x) =>
+        achado({ caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna }, x.mensagem),
       )
+      relatar(r, FALHA, erros)
       partes.push(`${NOME_DA_ALLOWLIST} is malformed, so it exempts nothing: ${resumir(erros)}`)
     }
     if (avisa.length) partes.push(`plus ${plural(avisa.length, 'warning', 'warnings')}`)

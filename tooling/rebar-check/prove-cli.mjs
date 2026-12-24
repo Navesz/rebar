@@ -17,8 +17,9 @@ import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { COMUNS } from '../report/opcoes.mjs'
+import { OPCOES as DA_LINHA, REGRAS as DA_SEGURANCA } from '../security/index.mjs'
 import { REGRAS as DO_CHECK } from './index.mjs'
-import { REGRAS as DA_SEGURANCA } from '../security/index.mjs'
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
 const VERSAO = JSON.parse(readFileSync(join(RAIZ, 'package.json'), 'utf8')).version
@@ -56,15 +57,19 @@ test('--help and -h print the usage on stdout and exit 0, in the three programs'
 })
 
 test('the help names every option the program takes', () => {
-  // The options are read back from the refusal pattern of each command line, so an
-  // option added there and forgotten in the help fails here.
-  for (const programa of [CHECK, SEGURANCA]) {
-    const fonte = readFileSync(join(RAIZ, programa[0]), 'utf8')
-    const aceitas = /startsWith\('-'\) && !\/\^--\(([^)]*)\)\//.exec(fonte)
-    assert.ok(aceitas, `${programa[0]} no longer refuses unknown options the way this reads it`)
+  // Both rulers read their command line with the table the help is written from. The one
+  // option with no line of help is the first name of --suggest-allowlist, kept because
+  // it is in the scripts of whoever wrote it down.
+  for (const [programa, opcoes] of [
+    [CHECK, COMUNS],
+    [SEGURANCA, DA_LINHA],
+  ]) {
     const ajuda = rodar(programa, '--help').saida
-    for (const opcao of aceitas[1].replaceAll('$', '').split('|')) {
-      assert.ok(ajuda.includes(`--${opcao}`), `${programa[0]} takes --${opcao} and does not say it`)
+    for (const { nome, ajuda: texto } of opcoes) {
+      assert.equal(rodar(programa, `--${nome}=`).codigo, 2, `--${nome}= is not a value`)
+      if (nome === 'sugerir-allowlist') continue
+      assert.match(ajuda, new RegExp(`^  --${nome}\\b`, 'm'), `${programa[0]} --${nome}`)
+      assert.ok(texto && ajuda.includes(texto), nome)
     }
   }
 })

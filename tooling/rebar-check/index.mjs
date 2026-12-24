@@ -18,8 +18,10 @@
 // Never writes anything. Reads the repository and exits.
 //
 // Usage:
-//   node index.mjs [path...]           scoreboard per repository
-//   node index.mjs --json [path]       output for CI
+//   node index.mjs [path...]           report per repository: what failed, then the verdict
+//   node index.mjs --all [path]        every rule and every place
+//   node index.mjs --json [path]       output for CI; --json=v2 has English names
+//   node index.mjs --format=sarif [d]  SARIF on stdout; --sarif-file=<f> beside the report
 //   node index.mjs --rule=<id> [dir]  one rule only (this is what the proofs use)
 //   node index.mjs --heuristics         heuristics also drop the exit code
 //   node index.mjs --list-rules        every rule, with its class and level
@@ -57,16 +59,11 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, basename, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-// ───────────────────────────────────────────────────────────────── utilities
+import { FALHA, achado, lugarNoBruto, posicaoEm, relatar } from '../report/achado.mjs'
+import { COMUNS, ajudaDasOpcoes, lerArgumentos } from '../report/opcoes.mjs'
+import { emitir } from '../report/saida.mjs'
 
-const cor = process.stdout.isTTY && !process.env.NO_COLOR
-const c = {
-  verde: (s) => (cor ? `\x1b[32m${s}\x1b[0m` : s),
-  vermelho: (s) => (cor ? `\x1b[31m${s}\x1b[0m` : s),
-  amarelo: (s) => (cor ? `\x1b[33m${s}\x1b[0m` : s),
-  fraco: (s) => (cor ? `\x1b[2m${s}\x1b[0m` : s),
-  forte: (s) => (cor ? `\x1b[1m${s}\x1b[0m` : s),
-}
+// ───────────────────────────────────────────────────────────────── utilities
 
 /**
  * "Not applicable" is a THIRD state, and creating it was the most expensive fix
@@ -694,6 +691,12 @@ function manifestosNpm(dir, arquivos) {
 function manifestoIlegivel(r, sePresta = () => true) {
   const maus = r.manifestos.filter((m) => m.estado !== 'ok' && sePresta(m))
   if (!maus.length) return null
+  relatar(
+    r,
+    FALHA,
+    maus.map((m) => achado(m.rel, m.erro)),
+    { frase: ['package.json that cannot be read', 'package.json files that cannot be read'] },
+  )
   const lista = maus.slice(0, 3).map((m) => `${m.rel} (${m.erro})`)
   return `package.json unreadable, impossible to evaluate: ${lista.join('; ')}`
 }
@@ -707,6 +710,41 @@ function manifestoIlegivel(r, sePresta = () => true) {
  * step exists not to make.
  */
 const raizIlegivel = (r) => manifestoIlegivel(r, (m) => m.rel === 'package.json')
+
+/**
+ * Where a key is written in a tracked JSON file: `chaves` walks from the outside in,
+ * each one looked for after the last. A text search and not a parse, because only the
+ * report reads it: it says where to click, and no verdict depends on it.
+ */
+function lugarDaChave(r, rel, ...chaves) {
+  const texto = ler(r.dir, rel) ?? ''
+  let indice = 0
+  for (const chave of chaves) {
+    const re = new RegExp(
+      `${JSON.stringify(chave).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`,
+      'g',
+    )
+    re.lastIndex = indice
+    const m = re.exec(texto)
+    if (!m) return { caminho: rel }
+    indice = m.index
+  }
+  return { caminho: rel, ...posicaoEm(texto, indice) }
+}
+
+/** Where the scripts of the repository are written: the root manifest, else the first one. */
+const lugarDosScripts = (r) =>
+  lugarDaChave(
+    r,
+    (r.manifestos.find((m) => m.rel === 'package.json') ?? r.manifestos[0]).rel,
+    'scripts',
+  )
+
+/** A file the repository should have and does not. */
+const falta = (r, caminho) => relatar(r, FALHA, [achado({ caminho, falta: true }, 'missing')])
+
+/** Where a match judged without comments is in the file. See `lugarNoBruto`. */
+const noCodigo = (caminho, bruto, trecho) => lugarNoBruto(caminho, bruto, trecho, semComentario)
 
 /**
  * Union of dependencies + devDependencies of ALL manifests.
@@ -1196,6 +1234,14 @@ function lerAllowlistCoautores(r) {
   return { estado: 'ok', emails }
 }
 
+/** The failure of a rule whose list is tracked and cannot be read. */
+function listaIlegivel(r, lista) {
+  relatar(r, FALHA, [achado(ALLOWLIST_COAUTORES, lista.erro)], {
+    frase: `${ALLOWLIST_COAUTORES} cannot be read`,
+  })
+  return `${ALLOWLIST_COAUTORES} is tracked and I could not read it: ${lista.erro}`
+}
+
 /**
  * The co-authorship trailers of the history, asked OF GIT.
  *
@@ -1580,6 +1626,17 @@ function exemplosDeEnv(dir, arquivos) {
     if (raiz !== null) saida.push({ pasta: '', texto: raiz })
   }
   return saida
+}
+
+/** The first line of code that reads a variable. */
+function lugarDaVariavel(r, nome) {
+  for (const [a, bruto] of r.fontes) {
+    const m = new RegExp(`(?:process|import\\.meta)\\.env\\.${nome}(?![A-Z0-9_])`).exec(
+      semComentario(bruto),
+    )
+    if (m) return noCodigo(a, bruto, m[0])
+  }
+  return null
 }
 
 const documentaEm = (exemplo, nome) => new RegExp(`^${nome}\\s*=`, 'm').test(exemplo.texto)
@@ -2477,7 +2534,16 @@ export const REGRAS = [
     // proof in silence, and repeating the literal up here would make the
     // proof's `replace` hit this comment instead of the title.
     titulo: 'has an .editorconfig',
-    checar: (r) => (existe(r.dir, '.editorconfig') ? null : 'absent'),
+    falha: 'no .editorconfig',
+    porque:
+      'Each editor picks its own indent and line ending, and diffs fill with changes nobody made.',
+    conserto:
+      'Add .editorconfig at the root, with charset, end_of_line, indent_style and indent_size.',
+    checar: (r) => {
+      if (existe(r.dir, '.editorconfig')) return null
+      falta(r, '.editorconfig')
+      return 'absent'
+    },
   },
 
   {
@@ -2485,6 +2551,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'automated dependency updates',
+    falha: 'nothing updates the dependencies',
+    porque: 'A dependency with a known hole stays until somebody remembers it.',
+    conserto: 'Add .github/dependabot.yml with the npm ecosystem, or a renovate.json.',
     checar: (r) => {
       // A read guard only: applicability is still the ROOT package.json,
       // because dependabot and renovate are repository configuration and not
@@ -2493,12 +2562,28 @@ export const REGRAS = [
       const ilegivel = raizIlegivel(r)
       if (ilegivel) return ilegivel
       if (!r.pkg) return na('not an npm project')
-      return existe(r.dir, '.github/dependabot.yml') ||
+      if (
+        existe(r.dir, '.github/dependabot.yml') ||
         existe(r.dir, '.github/dependabot.yaml') ||
         existe(r.dir, 'renovate.json') ||
         existe(r.dir, '.github/renovate.json')
-        ? null
-        : 'no dependabot and no renovate'
+      )
+        return null
+      // The line to open is where the dependencies are declared. A manifest that
+      // declares none has no such line, and what is left is the file to write.
+      const secao = ['dependencies', 'devDependencies'].filter(
+        (s) => Object.keys(r.pkg[s] ?? {}).length,
+      )
+      const quantas = secao.reduce((n, s) => n + Object.keys(r.pkg[s]).length, 0)
+      if (!quantas) falta(r, '.github/dependabot.yml')
+      else
+        relatar(r, FALHA, [
+          achado(
+            lugarDaChave(r, 'package.json', secao[0]),
+            `${quantas} declared here, and no dependabot or renovate file`,
+          ),
+        ])
+      return 'no dependabot and no renovate'
     },
   },
 
@@ -2507,7 +2592,14 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'has CI',
-    checar: (r) => (r.workflows.length ? null : 'no workflow in .github/workflows/'),
+    falha: 'no CI',
+    porque: 'A check that runs only on a laptop runs only when somebody remembers.',
+    conserto: 'Add a workflow in .github/workflows/ that runs the checks on every pull request.',
+    checar: (r) => {
+      if (r.workflows.length) return null
+      falta(r, '.github/workflows/')
+      return 'no workflow in .github/workflows/'
+    },
   },
 
   {
@@ -2515,6 +2607,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'the CI reaches the verification the repository has',
+    falha: ['script the CI never runs', 'scripts the CI never runs'],
+    porque: 'The check exists, and a change that breaks it still merges.',
+    conserto: 'Run it in a workflow step, or from a script the workflow already runs.',
     checar: (r) => {
       // Same read guard as the others: with a broken package.json,
       // `r.pkg?.scripts` became `{}`, `alvos` came out empty and the rule left
@@ -2555,6 +2650,11 @@ export const REGRAS = [
       const yml = r.workflows.map((w) => ler(r.dir, w) || '').join('\n')
       const efetivo = textoEfetivoDoCi(yml, scripts, r)
       const faltam = alvos.filter((g) => !new RegExp(`\\b${g}\\b`).test(efetivo))
+      relatar(
+        r,
+        FALHA,
+        faltam.map((g) => achado(lugarDaChave(r, 'package.json', 'scripts', g), g)),
+      )
       return faltam.length ? `the CI does not reach: ${faltam.join(', ')}` : null
     },
   },
@@ -2564,7 +2664,15 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N3',
     titulo: 'has tests',
-    checar: (r) => (r.arquivos.some(ehTeste) ? null : 'zero test files'),
+    falha: 'no test file',
+    porque: 'Nothing fails when the behavior changes.',
+    conserto:
+      'Test the one thing the project must not break, in a file a runner finds, such as x.test.ts.',
+    checar: (r) => {
+      if (r.arquivos.some(ehTeste)) return null
+      falta(r, 'tests/')
+      return 'zero test files'
+    },
   },
 
   {
@@ -2572,6 +2680,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N0',
     titulo: 'something other than the build checks the types',
+    falha: 'only the build checks the types',
+    porque: 'A type error shows up on the way to production, not when it is written.',
+    conserto: 'Add a script "typecheck": "tsc --noEmit" and run it in the CI.',
     checar: (r) => {
       const ilegivel = manifestoIlegivel(r)
       if (ilegivel) return ilegivel
@@ -2596,6 +2707,12 @@ export const REGRAS = [
       const outros = scriptsDeTodos(r).filter(([nome]) => !SCRIPT_QUE_EMPACOTA.test(nome))
       if (outros.some(([, corpo]) => confereTipos(corpo))) return null
       if (confereTipos(comandosEfetivosDoCi(r))) return null
+      relatar(r, FALHA, [
+        achado(
+          lugarDosScripts(r),
+          'no script here, and no CI step outside the build, runs tsc, vue-tsc or tsgo',
+        ),
+      ])
       return `no script named ${NOMES_TYPECHECK.join(', ')}, and no other script or CI step outside the build runs tsc, vue-tsc or tsgo`
     },
   },
@@ -2607,6 +2724,10 @@ export const REGRAS = [
     // The title says CHECKED and not "has", because "has" was the defect. See
     // the section next to `NOMES_TYPECHECK` for the measurement that moved it.
     titulo: 'the formatting is checked, not only rewritten',
+    falha: 'nothing fails when a file is out of format',
+    porque: 'Every diff carries lines nobody meant to change.',
+    conserto:
+      'Run the form that checks, in a script or in the CI: prettier --check ., biome ci, dprint check.',
     checar: (r) => {
       const ilegivel = manifestoIlegivel(r)
       if (ilegivel) return ilegivel
@@ -2634,8 +2755,30 @@ export const REGRAS = [
       // through `npx` without declaring the package is already past, above.
       const escritores = scripts.filter(([, corpo]) => invocaFormatador(corpo)).map(([n]) => n)
       const declaradas = [...FERRAMENTAS_DE_FORMATO, ...LINTERS_COM_LAYOUT]
-      if (!escritores.length && !declaradas.some((f) => d[f]) && !temEstiloNoEslint(d))
-        return 'no prettier, biome, dprint, xo or standard'
+      if (!escritores.length && !declaradas.some((f) => d[f]) && !temEstiloNoEslint(d)) {
+        const motivo = 'no prettier, biome, dprint, xo or standard'
+        relatar(r, FALHA, [achado(lugarDosScripts(r), motivo)])
+        return motivo
+      }
+      const doEscritor = (nome) =>
+        lugarDaChave(
+          r,
+          r.manifestos.find((m) => m.estado === 'ok' && m.valor.scripts?.[nome] !== undefined).rel,
+          'scripts',
+          nome,
+        )
+      relatar(
+        r,
+        FALHA,
+        escritores.length
+          ? [...new Set(escritores)].map((n) => achado(doEscritor(n), `"${n}" only rewrites`))
+          : [
+              achado(
+                lugarDosScripts(r),
+                'a formatter is declared, and no script or CI step runs it',
+              ),
+            ],
+      )
 
       return escritores.length
         ? `script ${escritores.slice(0, 3).join(', ')} only rewrites — nothing fails when a file is out of format (prettier --check, biome ci, dprint check)`
@@ -2648,6 +2791,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N2',
     titulo: 'reads env and documents it in .env.example',
+    falha: ['environment variable nobody documented', 'environment variables nobody documented'],
+    porque: 'A new clone starts with a value missing, and the error does not say which one.',
+    conserto: 'List each name in .env.example, with an empty or a made-up value.',
     checar: (r) => {
       // The reason names the languages it read. `simonw/llm` is Python, reads two
       // variables with `os.environ`, and was told it "does not read environment
@@ -2667,6 +2813,11 @@ export const REGRAS = [
       const escritas = escritasDeEnv(r, semDoc)
       const faltando = semDoc.filter((v) => !escritas.has(v))
       if (!faltando.length) return null
+      relatar(
+        r,
+        FALHA,
+        faltando.map((v) => achado(lugarDaVariavel(r, v), v)),
+      )
       if (!r.envExemplos.length)
         return `reads ${faltando.length} environment variable(s) and has no .env.example`
       return `not documented: ${faltando.slice(0, 4).join(', ')}`
@@ -2678,7 +2829,14 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N7',
     titulo: 'has a LICENSE',
-    checar: (r) => (r.arquivos.some((a) => /^LICEN[CS]E/i.test(a)) ? null : 'absent'),
+    falha: 'no LICENSE',
+    porque: 'Without one, nobody else has permission to use the code.',
+    conserto: 'Add a LICENSE file at the root.',
+    checar: (r) => {
+      if (r.arquivos.some((a) => /^LICEN[CS]E/i.test(a))) return null
+      falta(r, 'LICENSE')
+      return 'absent'
+    },
   },
 
   {
@@ -2686,6 +2844,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N7',
     titulo: 'has a README',
+    falha: 'no README',
+    porque: 'It is the first thing anyone sees in the repository.',
+    conserto: 'Add README.md: what it does, how to run it, what it does not do.',
     // THIS RULE CATCHES ZERO TODAY, and that is written here on purpose.
     //
     // Measured on 31/08/2026 across the 12 repositories on this machine: ALL
@@ -2706,10 +2867,11 @@ export const REGRAS = [
     // `navesz.github.io` (25 lines) and `repo-v` (31), which are small
     // projects with a proportional README — and a wrong automatic rule costs
     // more than a missing rule.
-    checar: (r) =>
-      r.arquivos.some((a) => /^readme(\.[a-z]+)?$/i.test(a))
-        ? null
-        : 'absent — it is the first thing anyone sees in a public repository',
+    checar: (r) => {
+      if (r.arquivos.some((a) => /^readme(\.[a-z]+)?$/i.test(a))) return null
+      falta(r, 'README.md')
+      return 'absent — it is the first thing anyone sees in a public repository'
+    },
   },
 
   {
@@ -2723,13 +2885,16 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N7',
     titulo: 'Apache-2.0 accompanied by a NOTICE',
+    falha: 'Apache-2.0 with no NOTICE',
+    porque: 'The license allows it. With one, your attribution travels with every copy.',
+    conserto: 'Add a NOTICE file with the name of the project and the copyright line.',
     checar: (r) => {
       const lic = r.arquivos.find((a) => /^LICEN[CS]E/i.test(a))
       if (!lic) return na('no LICENSE — the `licenca` rule is the one that demands it')
       if (!/Apache License/i.test(ler(r.dir, lic) || '')) return na('the license is not Apache')
-      return r.arquivos.some((a) => /^NOTICE/i.test(a))
-        ? null
-        : 'Apache license with no NOTICE: allowed, and with one the attribution travels with every copy'
+      if (r.arquivos.some((a) => /^NOTICE/i.test(a))) return null
+      falta(r, 'NOTICE')
+      return 'Apache license with no NOTICE: allowed, and with one the attribution travels with every copy'
     },
   },
 
@@ -2738,6 +2903,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'git hook committed with the execute bit',
+    falha: ['git hook without the execute bit', 'git hooks without the execute bit'],
+    porque: 'Git on Linux and macOS skips a hook it cannot execute.',
+    conserto: 'git update-index --chmod=+x <file>, and commit.',
     // AUDIT FINDING, 31/08: mode 100755 was guaranteed ONCE, at creation, and
     // nothing kept it. A `git update-index --chmod=-x` — or a file created on
     // Windows, where the bit does not exist — returns the hook to 100644, and
@@ -2770,6 +2938,11 @@ export const REGRAS = [
           `copied into .git/hooks by ${[...new Set(copiados.values())].join(', ')}, which sets the bit there`,
         )
       const mudos = semBit.filter((h) => !copiados.has(h))
+      relatar(
+        r,
+        FALHA,
+        mudos.map((h) => achado(h, `mode ${modos.get(h)} in the index`)),
+      )
       return mudos.length
         ? `no execute bit in the index, git ignores them on Linux: ${mudos.join(', ')}` +
             ` — fix with: git update-index --chmod=+x ${mudos.join(' ')}`
@@ -2782,6 +2955,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'the gate was not left with an install placeholder',
+    falha: ['install placeholder left behind', 'install placeholders left behind'],
+    porque: 'The generator found no git identity, so these files name nobody.',
+    conserto: 'Set git user.name and user.email, and replace the marker by hand.',
     // FINDING FROM USING THE GENERATOR FOR REAL, 02/09. The owner asked for a
     // real site, and generating one exposed this: the CONTENT placeholder is
     // inert and loud — the build fails while a `TROQUE-…` is left. The GATE
@@ -2807,6 +2983,15 @@ export const REGRAS = [
       const alvos = r.arquivos.filter((a) => ONDE.test(a))
       if (!alvos.length) return na('no gate identity file')
       const sujos = alvos.filter((a) => MARCA.test(ler(r.dir, a) || ''))
+      relatar(
+        r,
+        FALHA,
+        sujos.map((a) => {
+          const texto = ler(r.dir, a)
+          const m = MARCA.exec(texto)
+          return achado({ caminho: a, ...posicaoEm(texto, m.index) }, m[0])
+        }),
+      )
       return sujos.length
         ? `the generator found no identity and left a marker in ${sujos.join(', ')}` +
             ` — configure git and redo it, or fix it by hand`
@@ -2819,6 +3004,10 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'co-authorship only by humans from the allowlist',
+    falha: ['co-author outside .rebar-coauthors', 'co-authors outside .rebar-coauthors'],
+    porque: 'This repository chose to credit only the people on that list.',
+    conserto:
+      'Take the trailer out before the commit is published, or add the person to .rebar-coauthors.',
     checar: (r) => {
       if (!r.commits.length) return na('repository with no commit')
 
@@ -2832,11 +3021,15 @@ export const REGRAS = [
       if (!coautores.length) return null
 
       const lista = lerAllowlistCoautores(r)
-      if (lista.estado === 'ilegivel')
-        return `${ALLOWLIST_COAUTORES} is tracked and I could not read it: ${lista.erro}`
+      if (lista.estado === 'ilegivel') return listaIlegivel(r, lista)
 
       const forasteiros = coautores.filter((x) => !x.email || !lista.emails.has(x.email))
       if (!forasteiros.length) return null
+      relatar(
+        r,
+        FALHA,
+        forasteiros.map((x) => x.valor),
+      )
       return (
         `${forasteiros.length} of ${total} commits with a co-author outside ${ALLOWLIST_COAUTORES}: ` +
         [...new Set(forasteiros.map((x) => x.valor))].slice(0, 3).join(' · ') +
@@ -2850,6 +3043,10 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'consistent author identity',
+    falha: 'the author identity is not consistent',
+    porque: 'One person counts as two, or a personal e-mail enters the public history.',
+    conserto:
+      'Set user.name and user.email in this repository, and list every author in .rebar-coauthors.',
     checar: (r) => {
       if (!r.autores.length) return na('repository with no commit')
       const fora = naoAdotada(r)
@@ -2933,6 +3130,7 @@ export const REGRAS = [
           (p) => p.email && !/@users\.noreply\.github\.com$/.test(p.email),
         )
         const extra = pessoal.length ? ` (personal e-mail exposed: ${pessoal.length})` : ''
+        relatar(r, FALHA, partesDoTexto)
         return `${partesDoTexto.slice(0, 3).join('; ')}${extra}`
       }
 
@@ -2971,6 +3169,14 @@ export const REGRAS = [
         mesmaPessoa.push(p)
       }
       if (mesmaPessoa.length) {
+        relatar(
+          r,
+          FALHA,
+          mesmaPessoa.map(
+            (p) =>
+              `${p.id} and ${logins.get(logins.has(p.nome) ? p.nome : p.email.replace(/@.*$/, '')).id} are one person`,
+          ),
+        )
         return (
           `the GitHub login reappears in another identity: ` +
           `${mesmaPessoa
@@ -2989,9 +3195,13 @@ export const REGRAS = [
       //     header already says that whoever answers for the commit is the owner of
       //     the e-mail.
       const lista = lerAllowlistCoautores(r)
-      if (lista.estado !== 'ok')
-        return `${ALLOWLIST_COAUTORES} is tracked and I could not read it: ${lista.erro}`
+      if (lista.estado !== 'ok') return listaIlegivel(r, lista)
       const forasteiros = partes.filter((p) => !p.email || !lista.emails.has(p.email))
+      relatar(
+        r,
+        FALHA,
+        forasteiros.map((p) => `${p.id} is not in ${ALLOWLIST_COAUTORES}`),
+      )
       return forasteiros.length
         ? `${forasteiros.length} author(s) outside ${ALLOWLIST_COAUTORES}: ` +
             `${forasteiros
@@ -3008,6 +3218,12 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'components/ui/ accompanied by components.json',
+    falha: [
+      'components/ui/ folder with no components.json',
+      'components/ui/ folders with no components.json',
+    ],
+    porque: 'The folder looks like shadcn, and the shadcn CLI cannot update it.',
+    conserto: 'Run npx shadcn init, or keep these components in another folder.',
     checar: (r) => {
       // The BASE of a UI folder is the directory that contains `components/`:
       // `apps/web/src/components/ui/botao.tsx` has base `apps/web/src/`. That
@@ -3020,6 +3236,11 @@ export const REGRAS = [
       if (!bases.size) return na('no components/ui/ folder')
       const defesas = new Set(r.componentsJson.map(pastaDe))
       const orfas = [...bases].filter((b) => !ancestrais(b).some((p) => defesas.has(p)))
+      relatar(
+        r,
+        FALHA,
+        orfas.map((b) => achado(`${b}components/ui/`, 'no components.json here or above')),
+      )
       return orfas.length
         ? `components/ui/ imitating the convention, with no components.json in any directory above: ` +
             orfas
@@ -3035,6 +3256,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'no orphan JSON Schema',
+    falha: ['JSON Schema nothing reads', 'JSON Schemas nothing reads'],
+    porque: 'It promises a validation that never happens.',
+    conserto: 'Validate with it in the code or in a test, or delete it.',
     checar: (r) => {
       const schemas = r.arquivos.filter((a) => /\.schema\.json$/.test(a))
       if (!schemas.length) return na('no .schema.json in the repository')
@@ -3051,6 +3275,11 @@ export const REGRAS = [
       // and it was false.
       const todo = [...r.fontes, ...r.fontesTeste].map(([, t]) => t).join('\n')
       const orfaos = schemas.filter((s) => !todo.includes(basename(s)))
+      relatar(
+        r,
+        FALHA,
+        orfaos.map((s) => achado(s, 'no code and no test names this file')),
+      )
       return orfaos.length ? `defined and never read: ${orfaos.slice(0, 3).join(', ')}` : null
     },
   },
@@ -3121,6 +3350,9 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'content in conteudo/*.json, not inside src/ or app/',
+    falha: ['text of the site written in the code', 'texts of the site written in the code'],
+    porque: 'This repository keeps its content in conteudo/*.json, and this one escaped.',
+    conserto: 'Move the text to conteudo/ and read it from there.',
     // The reason for the applicability gate is in the comment block above
     // `RE_CONTEUDO_JSON`; the definition of "content literal" and the number it
     // gives across the 11 repositories are in the `PROSA` block, just below it.
@@ -3147,16 +3379,28 @@ export const REGRAS = [
       for (const [a, bruto] of alvos) {
         const t = semComentarioNemImport(bruto)
         const preco = PRECO_BRL.exec(t)
-        if (preco) achados.push(`${a}: price ${JSON.stringify(preco[0])}`)
+        if (preco)
+          achados.push(
+            achado(
+              noCodigo(a, bruto, preco[0]),
+              `price ${JSON.stringify(preco[0])}`,
+              `${a}: price ${JSON.stringify(preco[0])}`,
+            ),
+          )
         // Sentences only in files with JSX. In a plain `.ts` there is no text
         // node, and looking for markup there would read a comparison operator
         // as prose.
         if (!RE_JSX.test(a)) continue
         const frases = frasesDeConteudo(t)
         if (frases.length) {
-          achados.push(`${a}: sentence ${JSON.stringify(frases[0].slice(0, 60))}`)
+          const frase = `sentence ${JSON.stringify(frases[0].slice(0, 60))}`
+          // The sentence was put together across tags, so only its first words are
+          // looked for in the file.
+          const comeco = frases[0].split('…')[0].split(' ').slice(0, 3).join(' ')
+          achados.push(achado(noCodigo(a, bruto, comeco), frase, `${a}: ${frase}`))
         }
       }
+      relatar(r, FALHA, achados)
       return achados.length
         ? `${achados.length} content literal(s) outside conteudo/: ${achados.slice(0, 3).join(' · ')}`
         : null
@@ -3194,6 +3438,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'no Brazilian phone number in the code',
+    falha: ['phone number in the code', 'phone numbers in the code'],
+    porque: 'To change the number somebody has to change code, and a copy stays behind.',
+    conserto: 'Keep it in one content file and read it from there.',
     checar: (r) => {
       // The patterns below describe the shape of a BRAZILIAN phone number — the
       // `wa.me` link, the 55 country code, the DDD in parentheses. They are the
@@ -3218,6 +3465,17 @@ export const REGRAS = [
           return re.test(limpo) || (usaContato.test(limpo) && cru.test(limpo))
         })
         .map(([a]) => a)
+      const textoDe = new Map(r.fontes)
+      relatar(
+        r,
+        FALHA,
+        hits.map((a) => {
+          const bruto = textoDe.get(a)
+          const limpo = semComentario(bruto)
+          const [numero] = re.exec(limpo) ?? cru.exec(limpo)
+          return achado(noCodigo(a, bruto, numero), 'written here')
+        }),
+      )
       return hits.length
         ? `a phone is content, not code (§12.3) — ${hits.length} file(s): ${hits.slice(0, 3).join(', ')}`
         : null
@@ -3231,6 +3489,9 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'shadcn with the apparatus, not just the folder',
+    falha: ['piece of shadcn missing', 'pieces of shadcn missing'],
+    porque: 'components.json is here, and what its components import is not.',
+    conserto: 'Install what is listed, or run npx shadcn init again.',
     checar: (r) => {
       // Same fix as `ui-falso` and `formatter`: `components.json` looked for at
       // any depth, the apparatus looked for in every manifest. Before, no
@@ -3279,6 +3540,11 @@ export const REGRAS = [
       const MISTURADORES = ['tailwind-merge', 'cn']
       if (!MISTURADORES.some((m) => d[m]))
         faltam.push(`a class merger (${MISTURADORES.join(' or ')})`)
+      relatar(
+        r,
+        FALHA,
+        faltam.map((x) => achado(r.componentsJson[0], `needs ${x}`)),
+      )
       return faltam.length ? `components.json with no ${faltam.join(', ')}` : null
     },
   },
@@ -3304,6 +3570,9 @@ export const REGRAS = [
     // whole output off.
     nivel: 'N2',
     titulo: 'no production URL outside configuration',
+    falha: ['production address in the code', 'production addresses in the code'],
+    porque: 'Pointing another environment somewhere else takes a code change.',
+    conserto: 'Read it from an environment variable, with this value as the default.',
     checar: (r) => {
       // FIX 1 — the env-fallback pattern, which is the RIGHT pattern.
       //
@@ -3346,19 +3615,24 @@ export const REGRAS = [
         /[A-Za-z0-9_$]*(?:url|uri|endpoint|origin|origem|host|base|site|api|endereco|endereço|servidor)\s*[:=]\s*$/i
 
       const hits = []
+      const lugares = []
       for (const [a, bruto] of r.fontes) {
         if (/config|\.d\.ts$/i.test(a)) continue
-        const t = bruto.replace(ENV_FALLBACK, ' ')
+        // Blanks of the same length, so an index here is an index in the file.
+        const t = bruto.replace(ENV_FALLBACK, (s) => s.replace(/[^\n]/g, ' '))
         for (const m of t.matchAll(ABERTURA)) {
           // 60 characters are enough for the roomiest `const LONG_NAME =` and
           // keep a neighboring line from lending its verdict to the next one.
           const antes = t.slice(Math.max(0, m.index - 60), m.index)
           if (CHAMADA.test(antes) || NOME_ENDERECO.test(antes)) {
             hits.push(a)
+            const [endereco] = /^https?:\/\/[^/\s]+/i.exec(m[2])
+            lugares.push(achado({ caminho: a, ...posicaoEm(t, m.index) }, endereco))
             break
           }
         }
       }
+      relatar(r, FALHA, lugares)
       return hits.length ? `${hits.length} file(s): ${hits.slice(0, 3).join(', ')}` : null
     },
   },
@@ -3368,6 +3642,12 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'no hex duplicating a CSS token',
+    falha: [
+      'color written in the CSS and in the code',
+      'colors written in the CSS and in the code',
+    ],
+    porque: 'The CSS token changes, and the copy in the code does not.',
+    conserto: 'Use the CSS variable.',
     checar: (r) => {
       // Only accuses hex that ALREADY EXISTS as a token in the CSS. A loose hex
       // has too many legitimate contexts — three.js material, overlay veil —
@@ -3405,10 +3685,15 @@ export const REGRAS = [
       // the middle of a `url(//cdn…)`, and erasing the rest of that line would
       // take a real token out of the table.
       const dup = new Set()
-      for (const [, t] of r.fontes)
+      const lugares = []
+      for (const [a, t] of r.fontes)
         for (const m of semComentario(t).matchAll(/#[0-9a-f]{6}/gi)) {
-          if (noCss.has(m[0].toLowerCase())) dup.add(m[0].toLowerCase())
+          const cor = m[0].toLowerCase()
+          if (!noCss.has(cor) || dup.has(cor)) continue
+          dup.add(cor)
+          lugares.push(achado(noCodigo(a, t, m[0]), cor))
         }
+      relatar(r, FALHA, lugares)
       return dup.size
         ? `${dup.size} color(s) defined in both places: ${[...dup].slice(0, 3).join(', ')}`
         : null
@@ -3420,6 +3705,9 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'one language only in the repository',
+    falha: 'comments in two languages',
+    porque: 'Whoever reads one of them skips half the comments.',
+    conserto: 'Pick one language for the comments.',
     checar: (r) => {
       // The Portuguese stopwords below are the DETECTOR, not prose. Translating
       // them makes the rule stop detecting Portuguese, which is the one thing
@@ -3465,6 +3753,7 @@ export const REGRAS = [
       }
 
       const menor = Math.min(ptN, enN)
+      if (menor >= 3) relatar(r, FALHA, [`${ptN} files in Portuguese, ${enN} in English`])
       return menor >= 3 ? `comments in pt (${ptN}) and en (${enN}) in the same repository` : null
     },
   },
@@ -3574,7 +3863,16 @@ function avaliar(dir, filtro) {
 
   const aRodar = filtro ? REGRAS.filter((x) => x.id === filtro) : REGRAS
   const resultados = aRodar.map((regra) => {
-    const base = { id: regra.id, titulo: regra.titulo, classe: regra.classe, nivel: regra.nivel }
+    const achados = []
+    // The findings of this rule as data, for the report. See `relatar`.
+    r.achados = achados
+    const base = {
+      id: regra.id,
+      titulo: regra.titulo,
+      classe: regra.classe,
+      nivel: regra.nivel,
+      achados,
+    }
     let saida
     try {
       saida = regra.checar(r)
@@ -3589,14 +3887,7 @@ function avaliar(dir, filtro) {
   return { dir, nome: r.nome, ignorados: r.ignorados, resultados }
 }
 
-// ───────────────────────────────────────────────────────────────── output
-
-const MARCA = {
-  passou: () => c.verde('✓'),
-  reprovou: () => c.vermelho('✗'),
-  na: () => c.fraco('–'),
-  quebrou: () => c.amarelo('⚠'),
-}
+// ───────────────────────────────────────────────────────────────── the score
 
 export function nota(resultados) {
   const det = resultados.filter((x) => x.classe === 'determinística')
@@ -3606,127 +3897,6 @@ export function nota(resultados) {
     total: aplicaveis.length,
     na: det.filter((x) => x.estado === 'na').length,
     quebrou: resultados.filter((x) => x.estado === 'quebrou').length,
-  }
-}
-
-/**
- * The scoreboard as DATA: which lines the terminal prints, in which order, and
- * the score line. `imprimir` writes it with colors; `tooling/scoreboard.mjs`
- * draws the same data into `docs/assets/rebar-scoreboard.svg`.
- *
- * WHY IT IS ONE FUNCTION AND NOT TWO. The README image claimed to be "the real
- * output, generated from the run" and was a hand-kept SVG: measured on
- * 2026-09-16 it showed `14 of 14 · 4 not applicable` with `ci-gates` as N/A and
- * the old `formatter` title, while the run printed `15 of 15 · 3 not
- * applicable`. A second renderer that decides on its own which heuristics are
- * visible is the same defect waiting to happen again — the first thing a
- * reader compares with the image is what `npx` prints.
- */
-export function placar(a) {
-  const det = a.resultados.filter((x) => x.classe === 'determinística')
-  const heu = a.resultados.filter((x) => x.classe === 'heurística')
-  const heuVisiveis = heu.filter((x) => x.estado === 'reprovou' || x.estado === 'quebrou')
-  return { det, heuVisiveis, nota: nota(a.resultados) }
-}
-
-function imprimir(a) {
-  if (a.erro) {
-    console.log(`\n${c.forte(a.nome)}\n  ${c.vermelho('✗')} ${a.erro}`)
-    return
-  }
-
-  const { det, heuVisiveis, nota: n } = placar(a)
-
-  console.log(`\n${c.forte('rebar-check')} · ${c.forte(a.nome)}`)
-  for (const x of det) {
-    const detalhe = x.motivo ? c.fraco(`  ${x.motivo}`) : ''
-    const titulo = x.estado === 'na' ? c.fraco(x.titulo) : x.titulo
-    console.log(`  ${MARCA[x.estado]()} ${x.id.padEnd(18)} ${titulo}${detalhe}`)
-  }
-  if (heuVisiveis.length) {
-    console.log(c.fraco('  ── heuristics (they do not enter the score, they do not drop the CI)'))
-    for (const x of heuVisiveis) {
-      console.log(`  ${MARCA[x.estado]()} ${x.id.padEnd(18)} ${c.fraco(x.motivo)}`)
-    }
-  }
-
-  if (n.total === 0) {
-    console.log(`  ${c.fraco('nothing evaluable in this repository')}`)
-  } else {
-    const txt = `${n.ok} of ${n.total}`
-    console.log(
-      `  ${n.ok === n.total ? c.verde(txt) : c.vermelho(txt)}` +
-        (n.na ? c.fraco(`  ·  ${n.na} not applicable`) : '') +
-        (heuVisiveis.length ? c.fraco(`  ·  ${heuVisiveis.length} warning(s)`) : ''),
-    )
-  }
-  if (n.quebrou) {
-    console.log(
-      `  ${c.amarelo(`⚠ ${n.quebrou} rule(s) BROKE — defect of rebar-check, outside the score`)}`,
-    )
-  }
-  const ig = a.ignorados
-  // Every exclusion gate prints a line, even when it hid nothing wrong. Bypass
-  // A and B were invisible: one raised a number in dim grey with no symbol, the
-  // other raised nothing. A warning with the LIST, not just the count — a
-  // number on its own cannot be checked.
-  if (ig?.marcadoresRecusados?.length) {
-    console.log(
-      `  ${c.amarelo(`⚠ ${ig.marcadoresRecusados.length} caso.json IGNORED as proof marker:`)}`,
-    )
-    for (const m of ig.marcadoresRecusados) console.log(`      ${c.amarelo(m)}`)
-  }
-  if (ig?.modelosRecusados?.length) {
-    console.log(
-      `  ${c.amarelo(`⚠ ${ig.modelosRecusados.length} modelo.json IGNORED as template marker:`)}`,
-    )
-    for (const m of ig.modelosRecusados) console.log(`      ${c.amarelo(m)}`)
-  }
-  if (ig?.rebarignoreClandestino) {
-    console.log(
-      `  ${c.amarelo('⚠ .rebarignore exists on disk and is NOT tracked — ignored entirely')}`,
-    )
-  }
-  if (ig?.rebarignore) {
-    console.log(`  ${c.amarelo(`⚠ ${ig.rebarignore} file(s) hidden by .rebarignore`)}`)
-  }
-  if (ig?.provas) {
-    // Grouped BY ROOT. While there was only one, the prefix came out factored
-    // so as not to repeat 40 characters per line and hide the list inside its
-    // own length. With two roots, factoring a common prefix that no longer
-    // exists would print a case from the security module as if it lived under
-    // rebar-check — each root comes out with its own.
-    // Grouped BY ROOT ever since there is more than one: factoring a common
-    // prefix that no longer exists would print a case name from the security
-    // module as if it lived under rebar-check.
-    const porRaiz = RAIZES_DE_PROVA.map((raiz) => {
-      const nomes = (ig.raizesDeProva || [])
-        .filter((p) => p.startsWith(raiz))
-        .map((p) => p.slice(raiz.length, -1))
-      return nomes.length ? `${raiz}{${nomes.join(', ')}}` : null
-    }).filter(Boolean)
-    console.log(
-      c.fraco(
-        `  ${ig.provas} proof case file(s), outside the evaluation  ·  ${porRaiz.join('  ·  ')}`,
-      ),
-    )
-  }
-  if (ig?.modelos) {
-    // The count comes out even when it is benign, and it names the roots: an
-    // exclusion nobody sees is an exclusion nobody checks. It is the same rule
-    // as the proofs line, just above.
-    console.log(
-      c.fraco(
-        `  ${ig.modelos} generator template file(s), outside the evaluation` +
-          `  ·  ${(ig.raizesDeModelo || []).join(', ')}`,
-      ),
-    )
-  }
-  if (ig?.testes) {
-    const amostra = ig.amostraTestes?.length ? `: ${ig.amostraTestes.join(', ')}` : ''
-    console.log(
-      c.fraco(`  ${ig.testes} code file(s) outside the content rules for being tests${amostra}`),
-    )
   }
 }
 
@@ -3771,13 +3941,7 @@ Usage
   rebar-security [path ...]     prompt-injection signatures and secrets: a program of its own
 
 Options
-  --rule=<id>      run one rule
-  --heuristics     a failed heuristic also exits 1
-  --json           the same result as data
-  --list-rules     every rule, with its class and level
-  --mcp            serve the rules to an agent over stdio
-  -v, --version    print the version
-  -h, --help       print this
+${ajudaDasOpcoes([...COMUNS, { nome: 'mcp', ajuda: 'serve the rules to an agent over stdio' }])}
 
 Exit codes
   0    everything that applies passed
@@ -3914,20 +4078,14 @@ if (EH_PROGRAMA) {
     process.exit(filho.status ?? 1)
   }
 
-  const json = args.includes('--json')
-  const heuristicasBarram = args.includes('--heuristics')
-  const regraArg = args.find((a) => a.startsWith('--rule='))
-  const filtro = regraArg ? regraArg.slice('--rule='.length) : null
-
-  // One dash counts too: `-x` used to be read as a folder that does not exist.
-  const desconhecidas = args.filter(
-    (a) => a.startsWith('-') && !/^--(json|heuristics|rule=)/.test(a),
-  )
-  if (desconhecidas.length) {
-    console.error(`rebar-check: unknown option: ${desconhecidas.join(', ')}`)
+  const { valores, alvos, erro } = lerArgumentos(args, COMUNS)
+  if (erro) {
+    console.error(`rebar-check: ${erro}`)
     console.error('             rebar --help lists what it takes')
     process.exit(2)
   }
+  const heuristicasBarram = valores.heuristics === true
+  const filtro = valores.rule ?? null
 
   if (filtro && !REGRAS.some((x) => x.id === filtro)) {
     console.error(`rebar-check: unknown rule: ${filtro}`)
@@ -3939,48 +4097,25 @@ if (EH_PROGRAMA) {
     process.exit(2)
   }
 
-  const alvos = args.filter((a) => !a.startsWith('--'))
   if (!alvos.length) alvos.push(process.cwd())
 
   const avaliacoes = alvos.map((d) => avaliar(d, filtro))
-
-  if (json) {
-    console.log(
-      JSON.stringify(
-        avaliacoes.map((a) => (a.erro ? a : { ...a, nota: nota(a.resultados) })),
-        null,
-        2,
+  emitir(avaliacoes, {
+    programa: 'rebar-check',
+    regras: REGRAS,
+    versao: versaoDoRebar(),
+    valores,
+    jsonAntigo: () =>
+      avaliacoes.map((a) =>
+        a.erro
+          ? a
+          : {
+              ...a,
+              resultados: a.resultados.map(({ achados, ...x }) => x),
+              nota: nota(a.resultados),
+            },
       ),
-    )
-  } else {
-    for (const a of avaliacoes) imprimir(a)
-    if (avaliacoes.length > 1) {
-      console.log(`\n${c.forte('summary')}`)
-      for (const a of avaliacoes) {
-        if (a.erro) {
-          console.log(`  ${a.nome.padEnd(24)} ${c.vermelho(a.erro)}`)
-          continue
-        }
-        const n = nota(a.resultados)
-        if (!n.total) {
-          console.log(`  ${a.nome.padEnd(24)} ${c.fraco('nothing evaluable')}`)
-          continue
-        }
-        // A FIXED-WIDTH bar. With N/A leaving the denominator each repository
-        // has a different total, and a variable-length bar would make 2/6 look
-        // worse than 3/11 — a comparison the ruler does not support.
-        const pct = n.ok / n.total
-        const cheio = Math.round(pct * 10)
-        const barra = '█'.repeat(cheio) + '·'.repeat(10 - cheio)
-        console.log(
-          `  ${a.nome.padEnd(24)} ${pct === 1 ? c.verde(barra) : c.vermelho(barra)}` +
-            ` ${String(Math.round(pct * 100)).padStart(3)}%` +
-            c.fraco(` ${n.ok}/${n.total}`) +
-            (n.na ? c.fraco(` · ${n.na} n/a`) : ''),
-        )
-      }
-    }
-  }
+  })
 
   // Order of the codes: BROKE dominates FAILED. A defect in the checker
   // invalidates the verdict — you do not accuse a repository with a ruler that

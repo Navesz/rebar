@@ -48,6 +48,7 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { lerManifestoNpm } from './formats.mjs'
 import { comandosNomeados, ehArquivoMarkdown } from './instrucoes.mjs'
@@ -205,7 +206,7 @@ const MODULO_PYTHON = /^([A-Za-z_]\w*)\.(?:pyw?|pyc|pyd|so|[\w-]+\.(?:pyd|so))$/
 export function checarIndirectExec(r) {
   const indice = lerIndice(r.dir)
   const allowlist = lerAllowlist(r.dir)
-  const malformada = allowlistMalformada(allowlist)
+  const malformada = allowlistMalformada(allowlist, r)
   if (malformada) return malformada
 
   const reais = indice.entradas.filter((e) => e.viaSymlink === null && e.symlink === null)
@@ -243,6 +244,7 @@ export function checarIndirectExec(r) {
   const pai = manifestos.length ? lerDoPai(r.dir, EH_MANIFESTO) : null
   if ((pai === null || !manifestos.length) && !pythons.length) {
     const n = notasDaAllowlist(allowlist, 'indirect-exec-change', usouAlguma)
+    relatar(r, AVISO, n)
     return n.length
       ? { nota: n.join(' · ') }
       : na('no package manifest with a parent commit and no Python file tracked')
@@ -274,7 +276,7 @@ export function checarIndirectExec(r) {
     }
     const lugar = (chave) => {
       const p = agora.analise.posicoes?.get(`/scripts/${codificarSegmento(chave)}`)
-      return onde(e.caminho, p ? p.linha : 1, p ? p.coluna : 1)
+      return { caminho: e.caminho, linha: p ? p.linha : 1, coluna: p ? p.coluna : 1 }
     }
     const pasta = pastaDe(e.caminho)
     for (const chave of Object.keys(agora.scripts)) {
@@ -296,13 +298,25 @@ export function checarIndirectExec(r) {
           sha256: sha256(valor),
         })
         const nomeado = nomeados.get(`${pasta}\0${chave}`)
+        const { linha, coluna } = lugar(chave)
+        const texto = `scripts.${nome} gained ${ganhas.join(', ')} since the parent commit`
+        const cauda =
+          (nova ? ' and is a new install hook' : '') + (nomeado ? `; named in ${nomeado}` : '')
         itens.push(
-          `${lugar(chave)} scripts.${nome} gained ${ganhas.join(', ')} since the parent commit ` +
-            `(${impressao(valor)})${nova ? ' and is a new install hook' : ''}` +
-            `${nomeado ? `; named in ${nomeado}` : ''}`,
+          achado(
+            lugar(chave),
+            texto + cauda,
+            `${onde(e.caminho, linha, coluna)} ${texto} (${impressao(valor)})${cauda}`,
+          ),
         )
       } else if (typeof valor !== 'string' || !INSTALADOR_DE_GANCHOS.test(valor.trim())) {
-        avisos.push(`${lugar(chave)} scripts.${nome}`)
+        avisos.push(
+          achado(
+            lugar(chave),
+            `scripts.${nome} is new since the parent commit, and npm runs it on install`,
+            `${onde(e.caminho, lugar(chave).linha, lugar(chave).coluna)} scripts.${nome}`,
+          ),
+        )
       }
     }
   }
@@ -329,14 +343,12 @@ export function checarIndirectExec(r) {
       if (pasta && STDLIB.has(pacote) && !pastasComInit.has(acima)) {
         alvo = `${pasta}/`
         item =
-          `${escaparSaida(pasta)}/ can shadow the standard library package ${pacote} when ` +
+          `can shadow the standard library package ${pacote} when ` +
           `${ondeRoda(acima)} is run by path`
       }
     } else if (STDLIB.has(nome) && !pastasComInit.has(pasta)) {
       alvo = e.caminho
-      item =
-        `${escaparSaida(e.caminho)} can shadow the standard library module ${nome} when ` +
-        `${ondeRoda(pasta)} is run by path`
+      item = `can shadow the standard library module ${nome} when ${ondeRoda(pasta)} is run by path`
     }
     if (!item || vistos.has(alvo)) continue
     vistos.add(alvo)
@@ -364,7 +376,7 @@ export function checarIndirectExec(r) {
       ponteiro: '',
       sha256: sha256(e.caminho),
     })
-    itens.push(item)
+    itens.push(achado(alvo, item))
     python++
   }
 
@@ -372,6 +384,8 @@ export function checarIndirectExec(r) {
     ? `${avisos.length} new install hook(s) with no execution family since the parent commit: ` +
       `${resumir(avisos)} — npm runs them on install; review what they run, or allowlist the value`
     : null
+  relatar(r, FALHA, itens)
+  relatar(r, AVISO, avisos)
   if (itens.length) {
     return (
       `${itens.length} indirect execution change(s): ${resumir(itens)} — an agent told to run ` +
@@ -387,6 +401,7 @@ export function checarIndirectExec(r) {
     )
   }
   const n = notasDaAllowlist(allowlist, 'indirect-exec-change', usouAlguma)
+  relatar(r, AVISO, n)
   if (ganchos) n.unshift(ganchos)
   return n.length ? { nota: n.join(' · ') } : null
 }

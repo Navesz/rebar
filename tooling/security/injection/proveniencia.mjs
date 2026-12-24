@@ -36,8 +36,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { EXEC_FORTE_TEXTO, ehArquivoMarkdown, mascaras } from './instrucoes.mjs'
-import { allowlistMalformada, lerAllowlist, lerIndice, onde, posicao, resumir } from './reader.mjs'
+import { allowlistMalformada, lerAllowlist, lerIndice, posicao, resumir } from './reader.mjs'
 
 const na = (motivo) => ({ na: motivo })
 
@@ -275,7 +276,7 @@ const REMEDIO = 'if this file was edited by hand, delete the marker line'
  */
 export function checarProvenance(r, { moldes = MOLDES } = {}) {
   const indice = lerIndice(r.dir)
-  const malformada = allowlistMalformada(lerAllowlist(r.dir))
+  const malformada = allowlistMalformada(lerAllowlist(r.dir), r)
   if (malformada) return malformada
 
   const portadores = []
@@ -296,8 +297,11 @@ export function checarProvenance(r, { moldes = MOLDES } = {}) {
     if (e.caminho !== 'AGENTS.md') {
       const { linha, coluna } = posicao(t, marcadores[0])
       itens.push(
-        `${onde(e.caminho, linha, coluna)} carries the rebar generator marker, which the ` +
-          'generator writes only at the top of the root AGENTS.md',
+        achado(
+          { caminho: e.caminho, linha, coluna },
+          'carries the rebar generator marker, which the ' +
+            'generator writes only at the top of the root AGENTS.md',
+        ),
       )
       continue
     }
@@ -305,14 +309,19 @@ export function checarProvenance(r, { moldes = MOLDES } = {}) {
     if (c.estado === 'marcador-fora-do-topo') {
       const { linha, coluna } = posicao(t, c.indice)
       itens.push(
-        `${onde('AGENTS.md', linha, coluna)} carries the rebar marker below the top; ${REMEDIO}`,
+        achado(
+          { caminho: 'AGENTS.md', linha, coluna },
+          `carries the rebar marker below the top; ${REMEDIO}`,
+        ),
       )
     } else if (c.estado === 'marcador-repetido') {
-      itens.push(`AGENTS.md carries the rebar marker ${c.n} times; ${REMEDIO}`)
+      itens.push(achado('AGENTS.md', `carries the rebar marker ${c.n} times; ${REMEDIO}`))
     } else if (c.estado === 'divergente') {
+      const texto =
+        `carries the rebar marker and matches none of the ${tabela.versoes.length} ` +
+        `template versions (closest ${c.versaoProxima}, first differing line ${c.linhaDivergente}); ${REMEDIO}`
       itens.push(
-        `AGENTS.md carries the rebar marker and matches none of the ${tabela.versoes.length} ` +
-          `template versions (closest ${c.versaoProxima}, first differing line ${c.linhaDivergente}); ${REMEDIO}`,
+        achado({ caminho: 'AGENTS.md', linha: c.linhaDivergente }, texto, `AGENTS.md ${texto}`),
       )
     } else if (c.estado === 'confere') {
       if (c.bloco) nota = notaDoBloco(t, c.bloco, c.indiceDoBloco, tabela)
@@ -324,6 +333,8 @@ export function checarProvenance(r, { moldes = MOLDES } = {}) {
       }
     }
   }
+  relatar(r, FALHA, itens)
+  if (nota) relatar(r, AVISO, [achado('AGENTS.md', nota)])
   if (itens.length) {
     return `${itens.length} false generator claim(s): ${resumir(itens)}`
   }

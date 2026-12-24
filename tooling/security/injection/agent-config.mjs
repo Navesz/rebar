@@ -76,6 +76,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { MOTIVOS, julgarComando, julgarScript } from './comando-remoto.mjs'
 import { lerFrontmatter, lerJsonc, lerToml } from './formats.mjs'
@@ -1993,11 +1994,13 @@ export function checarAgentConfig(r, tabelas = {}) {
     return false
   })
 
+  // The report leaves the fingerprints out: `--suggest-allowlist` prints the one an
+  // entry needs, whole, and a person cannot compare twelve digits by eye.
   const formatar = (a) => {
-    let s = onde(a.arquivo, a.linha, a.coluna)
-    if (a.ponteiro !== null)
-      s += ` ${escaparSaida(a.ponteiro === '' ? '/' : a.ponteiro, { limite: 40 })}`
-    s += ` ${a.explicacao}`
+    const ponteiro =
+      a.ponteiro === null ? '' : escaparSaida(a.ponteiro === '' ? '/' : a.ponteiro, { limite: 40 })
+    let s = a.explicacao
+    let digital = ''
     const uso = a.uso || {}
     if (uso.contar) {
       const n = Array.isArray(a.no) ? a.no.length : ehObjeto(a.no) ? Object.keys(a.no).length : 0
@@ -2005,13 +2008,19 @@ export function checarAgentConfig(r, tabelas = {}) {
     }
     if (uso.lancamento) {
       const nome = ehObjeto(a.no) && typeof a.no.name === 'string' ? a.no.name : ''
-      s += ` (named ${escaparSaida(nome || '?', { limite: 40 })}, ${impressao(canonico(a.no))})`
+      s += ` (named ${escaparSaida(nome || '?', { limite: 40 })}`
+      digital = `, ${impressao(canonico(a.no))}`
     } else if (uso.livre) {
-      s += ` ${impressao(typeof a.no === 'string' ? a.no : canonico(a.no))}`
+      digital = ` ${impressao(typeof a.no === 'string' ? a.no : canonico(a.no))}`
     }
-    if (a.sombra) s += ' (in a definition a later duplicate hides)'
-    if (uso.rotulo) s += ROTULOS[uso.rotulo]
-    return s
+    let cauda = uso.lancamento ? ')' : ''
+    if (a.sombra) cauda += ' (in a definition a later duplicate hides)'
+    if (uso.rotulo) cauda += ROTULOS[uso.rotulo]
+    return achado(
+      { caminho: a.arquivo, linha: a.linha, coluna: a.coluna },
+      `${s}${cauda}${ponteiro && ponteiro !== '/' ? `, at ${ponteiro}` : ''}`,
+      `${onde(a.arquivo, a.linha, a.coluna)} ${ponteiro}${ponteiro && ' '}${s}${digital}${cauda}`,
+    )
   }
   // What --sugerir-allowlist prints: the exact key aceita() compares, for a
   // finding the allowlist can release. A null pointer (a file-level finding)
@@ -2043,12 +2052,18 @@ export function checarAgentConfig(r, tabelas = {}) {
     )
   }
 
+  relatar(r, FALHA, reprovas)
+  relatar(r, AVISO, [...avisos, ...notas])
   if (!allowlistValida || reprovas.length) {
     const partes = []
     if (!allowlistValida) {
-      const erros = allowlist.erros.map(
-        (e) => `${NOME_DA_ALLOWLIST}:${e.linha}:${e.coluna} ${escaparSaida(e.mensagem)}`,
+      const erros = allowlist.erros.map((e) =>
+        achado(
+          { caminho: NOME_DA_ALLOWLIST, linha: e.linha, coluna: e.coluna },
+          escaparSaida(e.mensagem),
+        ),
       )
+      relatar(r, FALHA, erros)
       partes.push(`the allowlist is malformed, so it releases nothing: ${resumir(erros, 3)}`)
     }
     if (reprovas.length) {

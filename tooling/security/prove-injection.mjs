@@ -67,7 +67,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { moldeAgents, moldeReadme, renderizarCommit } from '../../new/gate/aplicar.mjs'
 import { REGRAS } from './index.mjs'
 import { alvoDeConfig } from './injection/agent-config.mjs'
-import { FORMAS_DE_CHAVE, MOTIVO_A_ESCREVER, tipoDoCaminho } from './injection/reader.mjs'
+import {
+  CHAVES_EM_INGLES,
+  FORMAS_DE_CHAVE,
+  MOTIVO_A_ESCREVER,
+  tipoDoCaminho,
+} from './injection/reader.mjs'
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
 const CLI = fileURLToPath(new URL('./index.mjs', import.meta.url))
@@ -429,6 +434,30 @@ describe('--sugerir-allowlist', () => {
     assert.match(cli('--sugerir-allowlist', aceito).stdout, /^# 0 line\(s\) /)
   })
 
+  test('--suggest-allowlist prints the same entries with English keys, and they release the same', () => {
+    const dir = repositorio(arquivos)
+    const r = cli('--suggest-allowlist', dir)
+    assert.equal(r.status, 0, r.stderr)
+    const [cabecalho, ...linhas] = r.stdout.trimEnd().split('\n')
+    assert.match(cabecalho, /Replace every reason before committing/)
+    assert.equal(linhas.length, 5)
+    for (const l of linhas) {
+      const campos = Object.keys(JSON.parse(l))
+      assert.equal(campos[0], 'rule')
+      assert.equal(campos.at(-1), 'reason')
+      assert.ok(!campos.some((c) => Object.hasOwn(CHAVES_EM_INGLES, c)), campos.join(', '))
+    }
+    const aceito = repositorio([
+      ...arquivos,
+      {
+        caminho: '.rebar-injection-allowlist',
+        bytes: Buffer.from(r.stdout.replaceAll(MOTIVO_A_ESCREVER, 'reviewed in the proof'), 'utf8'),
+      },
+    ])
+    const depois = estados(aceito)
+    for (const id of [...QUATRO, 'hidden-unicode']) assert.equal(depois[id], 'passou', id)
+  })
+
   test('a key already in the allowlist is not suggested again, even while another line is malformed', () => {
     const dir = repositorio(arquivos)
     const [, ...linhas] = cli('--sugerir-allowlist', dir).stdout.trimEnd().split('\n')
@@ -641,7 +670,7 @@ async function passos() {
 }
 
 /**
- * Every file under tooling/security that `tooling/security/index.mjs` loads
+ * Every file under tooling/security and tooling/report that `tooling/security/index.mjs` loads
  * through static relative imports and re-exports, followed to the end. Only
  * statements whose bindings are names, braces and `*` count: `export const x =`
  * never reaches the `from` of a later line.
@@ -657,7 +686,7 @@ function importadosPeloChecker() {
     const fonte = readFileSync(join(RAIZ, rel), 'utf8')
     for (const m of fonte.matchAll(declaracao)) {
       const alvo = posix.normalize(posix.join(posix.dirname(rel), m[1]))
-      if (alvo.startsWith('tooling/security/')) pendentes.push(alvo)
+      if (/^tooling\/(?:security|report)\//.test(alvo)) pendentes.push(alvo)
     }
   }
   return [...vistos].sort()
@@ -714,6 +743,7 @@ describe('the security-injection step', () => {
     const carregados = importadosPeloChecker()
     assert.ok(carregados.includes('tooling/security/injection/bypass.mjs'), carregados.join(', '))
     assert.ok(carregados.includes('tooling/security/texto-seguro.mjs'), carregados.join(', '))
+    assert.ok(carregados.includes('tooling/report/terminal.mjs'), carregados.join(', '))
     const todos = await passos()
     for (const nome of ['security', 'security-table', 'security-injection', 'security-self']) {
       const passo = todos.get(nome)
