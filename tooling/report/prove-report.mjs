@@ -11,11 +11,14 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import test, { after, describe } from 'node:test'
+import test, { after, before, describe } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { FORMATOS, IDIOMAS, desenharFlagrante, dobrar, flagrar, lerRelatorio } from '../caught.mjs'
 import { REGRAS as DO_CHECK } from '../rebar-check/index.mjs'
 import { ESPECIES, REGRAS as DA_SEGURANCA } from '../security/index.mjs'
+import { IGNORAVEIS, naFaixa } from '../security/texto-seguro.mjs'
+import { exampleRepository } from '../security/web/index.mjs'
 import { AVISO, FALHA, achado, lugarNoBruto, relatar } from './achado.mjs'
 import { LIMITE_DO_GITHUB, anotar } from './anotacoes.mjs'
 import { modelar } from './modelo.mjs'
@@ -714,4 +717,171 @@ test('the picture of a terminal places every character the terminal showed', () 
   assert.deepEqual([...daTela.values()], esperado)
   assert.throws(() => lerAnsi(`${cp(0x1b)}[2J`), /no colour/)
   assert.throws(() => lerAnsi(`${cp(0x1b)}[95m`), /does not know: 95/)
+})
+
+// The README opens with one file read twice. What it promises: the first reading is what a
+// screen draws and not a character more, the second is the whole file, the finding is the
+// program's words, and the drawing for a phone can be read on one.
+describe('the picture of the catch', () => {
+  const PHONE = 325 // what GitHub gives a picture on a screen 390 px wide
+  let flagrante
+  const desenhos = []
+  before(async () => {
+    flagrante = await flagrar()
+    for (const idioma of Object.keys(IDIOMAS))
+      for (const formato of Object.keys(FORMATOS))
+        desenhos.push({
+          idioma,
+          formato,
+          svg: desenharFlagrante(flagrante, { idioma, formato }),
+        })
+  })
+
+  const ENTIDADES = { amp: '&', lt: '<', gt: '>', quot: '"' }
+  /** Every piece of text: its place, its size, its ink and what it says. */
+  const textos = (svg) =>
+    [...svg.matchAll(/<text ([^>]*)>([^<]*)<\/text>/g)].map(([, atributos, t]) => ({
+      ...Object.fromEntries([...atributos.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => m.slice(1))),
+      t: t.replace(/&(\w+);/g, (_, e) => ENTIDADES[e]),
+    }))
+  /** The words of the drawing in reading order, a pane at a time where there are two. */
+  const palavras = (lista) =>
+    lista
+      .map((x) => x.t)
+      .join(' ')
+      .split(/\s+/)
+  const deUmLado = ({ formato, svg }) => {
+    const todos = textos(svg)
+    const rotulos = todos.filter((x) => x['font-family'])
+    assert.equal(rotulos.length, 2)
+    const lado = formato === 'larga'
+    const fim = todos.findIndex((x) => x.t === flagrante.relatorio.programa)
+    const inicioDoAgente = todos.indexOf(rotulos[1])
+    assert.ok(lado ? rotulos[0].y === rotulos[1].y : +rotulos[0].y < +rotulos[1].y)
+    return {
+      visto: todos.slice(0, inicioDoAgente),
+      lido: todos.slice(inicioDoAgente, fim),
+      impresso: todos.slice(fim),
+    }
+  }
+
+  test('one reading is what a screen draws, the other is all of the file', () => {
+    const { text } = exampleRepository().find((a) => a.path === 'AGENTS.md')
+    const deTag = (ch) => String.fromCharCode(ch.codePointAt(0) - 0xe0000)
+    const naTela = [...text].filter((ch) => !naFaixa(ch.codePointAt(0), IGNORAVEIS)).join('')
+    const inteiro = [...text]
+      .map((ch) => (naFaixa(ch.codePointAt(0), IGNORAVEIS) ? deTag(ch) : ch))
+      .join('')
+    assert.notEqual(naTela, inteiro)
+    const numerado = (t) =>
+      t
+        .trimEnd()
+        .split('\n')
+        .map((l, i) => `${i + 1} ${l}`)
+        .join(' ')
+    for (const d of desenhos) {
+      const { visto, lido } = deUmLado(d)
+      const t = IDIOMAS[d.idioma]
+      assert.deepEqual(palavras(visto), `${t.ve} AGENTS.md ${numerado(naTela)}`.split(/\s+/))
+      assert.deepEqual(palavras(lido), `${t.le} AGENTS.md ${numerado(inteiro)}`.split(/\s+/))
+    }
+  })
+
+  test('the finding is what the program printed, word by word', () => {
+    const { relatorio: r } = flagrante
+    const daRegra = `${r.programa} · ${r.repositorio} ✗ ${r.regra} ${r.frase} ${r.lugar} ${r.texto} why ${r.porque} fix ${r.conserto}`
+    for (const d of desenhos) {
+      const ditas = palavras(deUmLado(d).impresso).join(' ')
+      assert.ok(ditas.startsWith(`${daRegra} `), ditas)
+      const resto = ditas.slice(daRegra.length + 1)
+      const demais =
+        d.formato === 'larga'
+          ? r.outras.map((o) => `${o.marca} ${o.id} ${o.frase}`).join(' ')
+          : IDIOMAS[d.idioma].outras(r.outras.length)
+      assert.ok(resto.startsWith(`${demais} ${r.palavra} ${r.codigo} `), resto)
+      // The separator between two counts goes when the line is folded there.
+      const contas = resto.slice(`${demais} ${r.palavra} ${r.codigo} `.length)
+      const semPonto = (s) => s.replaceAll(' · ', ' ')
+      assert.equal(semPonto(contas), semPonto(r.contas))
+    }
+  })
+
+  test('a report of another shape stops the drawing instead of leaving it wrong', () => {
+    const linhas = [
+      '',
+      'rebar-security · sample',
+      '',
+      '✗ hidden-unicode  1 place',
+      '  AGENTS.md:3:33  tag',
+      '  why  because',
+      '  fix  delete',
+      '',
+      '━━━━',
+      ' FAIL  1 failed                exit 1',
+      '━━━━',
+      '',
+    ]
+    assert.equal(lerRelatorio(linhas.join('\n')).codigo, 'exit 1')
+    for (const [i, outra] of [
+      [1, 'rebar-security, sample'],
+      [3, '✗ another-rule  1 place'],
+      [4, '  AGENTS.md  tag'],
+      [5, '  because'],
+      [9, ' FAIL'],
+    ])
+      assert.throws(() => lerRelatorio(linhas.with(i, outra).join('\n')), /shape|has no/)
+    assert.throws(() => dobrar([{ text: 'a'.repeat(9), hidden: false }], 8), /wider/)
+  })
+
+  test('nothing invisible is in it, and nothing leaves its edge', () => {
+    for (const { idioma, formato, svg } of desenhos) {
+      const nome = `${idioma} ${formato}`
+      assert.ok(![...svg].some((ch) => naFaixa(ch.codePointAt(0), IGNORAVEIS)), nome)
+      const f = FORMATOS[formato]
+      for (const x of textos(svg).filter((y) => y.textLength))
+        assert.ok(+x.x >= f.margem && +x.x + +x.textLength <= f.largura - f.margem + 0.1, x.t)
+      const sinais = [...svg.matchAll(/<rect x="([\d.]+)"[^>]*width="([\d.]+)"/g)]
+      assert.ok(sinais.length > 3, nome)
+      for (const [, x, w] of sinais) assert.ok(+x + +w <= f.largura, nome)
+    }
+  })
+
+  test('the narrow one is read on a phone, and every ink on its background', () => {
+    const luz = (hex) => {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const contraste = (a, b) => {
+      const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m)
+      return (x + 0.05) / (y + 0.05)
+    }
+    for (const { formato, svg } of desenhos) {
+      if (formato === 'estreita')
+        for (const x of textos(svg)) {
+          const px = (+x['font-size'] * PHONE) / FORMATOS.estreita.largura
+          assert.ok(px >= 11.5, `"${x.t}" is ${px.toFixed(1)} px on a phone`)
+        }
+      // The rectangles come before the text they are under, so the last one that holds the
+      // start of a text is its background.
+      const caixas = [...svg.matchAll(/<rect ([^>]*)\/>/g)].map(([, a]) => ({
+        x: 0,
+        y: 0,
+        ...Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => m.slice(1))),
+      }))
+      for (const x of textos(svg)) {
+        const fundo = caixas.findLast(
+          (c) =>
+            c.fill?.startsWith('#') &&
+            +x.x >= +c.x &&
+            +x.x < +c.x + +c.width &&
+            +x.y >= +c.y &&
+            +x.y <= +c.y + +c.height,
+        )
+        const razao = contraste(x.fill, fundo.fill)
+        assert.ok(razao >= 4.5, `"${x.t}" ${x.fill} on ${fundo.fill}: ${razao.toFixed(2)}`)
+      }
+    }
+  })
 })

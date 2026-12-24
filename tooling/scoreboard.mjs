@@ -1,25 +1,29 @@
 #!/usr/bin/env node
-// scoreboard — draws docs/assets/rebar-scoreboard.svg from the real run.
+// scoreboard — draws the pictures of the documents from real runs.
 //
-// The README opens with that image and says it is "the real output, generated
-// from the run". For its first weeks it was a hand-kept SVG, and it drifted the
-// way every hand-kept copy in this repository drifted before a gate caught it:
-// measured on 2026-09-16 the image said `14 of 14 · 4 not applicable`, with
-// `ci-gates` as N/A and a `formatter` title that no longer exists, while
-// `npx github:Navesz/rebar .` printed `15 of 15 · 3 not applicable`.
+// Two of them, and neither is ever drawn by hand:
 //
-// So the image is derived, never written by hand:
+//   docs/assets/rebar-caught*.svg      what the READMEs open with: rebar-security catching
+//                                      a sentence hidden in a sample repository. One file
+//                                      per language and per width, by tooling/caught.mjs
+//   docs/assets/rebar-scoreboard.svg   rebar-check on this repository, in
+//                                      docs/HOW-IT-WORKS.md, by tooling/report/svg.mjs
 //
-//   node tooling/scoreboard.mjs              runs rebar-check on this repository
-//                                            and rewrites the SVG
-//   node tooling/scoreboard.mjs --verificar  recomputes in memory, exits 1 when
-//                                            the file on disk is stale
+// The scoreboard was a hand-kept SVG in its first weeks, and it drifted the way every
+// hand-kept copy in this repository drifted before a gate caught it: measured on
+// 2026-09-16 the image said `14 of 14 · 4 not applicable`, with `ci-gates` as N/A and a
+// `formatter` title that no longer exists, while `npx github:Navesz/rebar .` printed
+// `15 of 15 · 3 not applicable`. So:
 //
-// It runs the program, with colour and at 80 columns, and hands the BYTES IT
-// PRINTED to tooling/report/svg.mjs. Until 2026-12-24 this file read `--json` and
-// laid the lines out itself, so the picture was a second drawing of the same data,
-// one step away from the drift above. `--all`, because a repository that passes
-// prints a verdict and little else, and what the README shows is the three states.
+//   node tooling/scoreboard.mjs              runs the programs and rewrites the pictures
+//   node tooling/scoreboard.mjs --verificar  recomputes in memory, exits 1 when a file on
+//                                            disk is stale or missing, and names it
+//
+// For the scoreboard it runs the program with colour and at 80 columns, and hands the
+// BYTES IT PRINTED to the drawing. Until 2026-12-24 this file read `--json` and laid the
+// lines out itself, so the picture was a second drawing of the same data, one step away
+// from the drift above. `--all`, because a repository that passes prints a verdict and
+// little else, and what the picture shows is the three states.
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
@@ -27,11 +31,12 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 
+import { FORMATOS, IDIOMAS, desenharFlagrante, flagrar } from './caught.mjs'
 import { desenharTerminal } from './report/svg.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CHECKER = join(RAIZ, 'tooling', 'rebar-check', 'index.mjs')
-export const DESTINO = join(RAIZ, 'docs', 'assets', 'rebar-scoreboard.svg')
+const PASTA = 'docs/assets'
 
 /** What the program prints about this repository, colours included. */
 export function rodar(raiz = RAIZ) {
@@ -62,43 +67,62 @@ export const desenhar = (saida) =>
       'hand: the `scoreboard` step of the verify fails when this file is stale.',
   })
 
+/** The file of one drawing of the catch: `README.pt-BR.md` shows `rebar-caught.pt-BR.svg`. */
+export const nomeDoFlagrante = (idioma, formato) =>
+  `rebar-caught${formato === 'estreita' ? '-narrow' : ''}${idioma === 'en' ? '' : `.${idioma}`}.svg`
+
 const veredito = (saida) =>
   /(?:PASS|FAIL|BROKE).*?(?= {2,}exit)/.exec(stripVTControlCharacters(saida))?.[0] ?? '?'
 
-function principal(args) {
+/** Every picture this file answers for, drawn now: `[{ arquivo, svg }]`, and the score. */
+async function desenharTudo() {
+  const flagrante = await flagrar()
+  const quadros = Object.keys(IDIOMAS).flatMap((idioma) =>
+    Object.keys(FORMATOS).map((formato) => ({
+      arquivo: `${PASTA}/${nomeDoFlagrante(idioma, formato)}`,
+      svg: desenharFlagrante(flagrante, { idioma, formato }),
+    })),
+  )
+  const saida = rodar()
+  quadros.push({ arquivo: `${PASTA}/rebar-scoreboard.svg`, svg: desenhar(saida) })
+  return { quadros, resumo: veredito(saida) }
+}
+
+function noDisco(arquivo) {
+  try {
+    return readFileSync(join(RAIZ, arquivo), 'utf8').replace(/\r\n/g, '\n')
+  } catch {
+    return null
+  }
+}
+
+async function principal(args) {
   if (args.some((x) => x !== '--verificar')) {
     console.error('usage: node tooling/scoreboard.mjs [--verificar]')
     return 2
   }
-  const saida = rodar()
-  const novo = desenhar(saida)
-  const resumo = veredito(saida)
-  let atual = null
-  try {
-    atual = readFileSync(DESTINO, 'utf8').replace(/\r\n/g, '\n')
-  } catch {
-    /* absent: the write below creates it, the check below accuses it */
-  }
+  const { quadros, resumo } = await desenharTudo()
+  const velhos = quadros
+    .map((q) => ({ ...q, atual: noDisco(q.arquivo) }))
+    .filter((q) => q.atual !== q.svg)
 
   if (args.includes('--verificar')) {
-    if (atual === novo) {
-      console.log(`scoreboard --verificar: up to date · ${resumo}`)
-      return 0
-    }
-    console.error(
-      atual === null
-        ? 'scoreboard --verificar: docs/assets/rebar-scoreboard.svg is missing.'
-        : `scoreboard --verificar: DIVERGED. The image no longer matches the run (${resumo}).`,
-    )
-    return 1
-  }
-
-  if (atual === novo) {
-    console.log(`scoreboard: already up to date · ${resumo}`)
+    for (const q of velhos)
+      console.error(
+        `scoreboard --verificar: ${q.arquivo} ` +
+          (q.atual === null ? 'is missing.' : 'DIVERGED. It no longer matches the run.'),
+      )
+    if (velhos.length) return 1
+    console.log(`scoreboard --verificar: ${quadros.length} pictures up to date · ${resumo}`)
     return 0
   }
-  writeFileSync(DESTINO, novo, 'utf8')
-  console.log(`scoreboard: wrote docs/assets/rebar-scoreboard.svg · ${resumo}`)
+
+  for (const q of velhos) writeFileSync(join(RAIZ, q.arquivo), q.svg, 'utf8')
+  console.log(
+    velhos.length
+      ? `scoreboard: wrote ${velhos.map((q) => q.arquivo).join(', ')} · ${resumo}`
+      : `scoreboard: already up to date · ${resumo}`,
+  )
   return 0
 }
 
@@ -111,5 +135,11 @@ const ehCli = () => {
 }
 
 if (process.argv[1] && ehCli()) {
-  process.exitCode = principal(process.argv.slice(2))
+  try {
+    process.exitCode = await principal(process.argv.slice(2))
+  } catch (e) {
+    // A run nobody could draw is a tool that broke, and never a picture that is stale.
+    console.error(`scoreboard: ${e.message}`)
+    process.exitCode = 127
+  }
 }

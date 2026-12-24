@@ -10,7 +10,7 @@
 // ends in all of them.
 
 /** The site's dark background, and the inks that hold AA contrast on it. */
-const TEMA = {
+export const TEMA = {
   fundo: '#0e1117',
   borda: '#2f343c',
   texto: '#d7dbe0',
@@ -32,7 +32,7 @@ const FRENTES = {
 }
 const FUNDOS = { 41: TEMA.faixaVermelha, 42: TEMA.faixaVerde, 43: TEMA.faixaAmarela }
 
-const FONTE =
+export const FONTE =
   "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace"
 const CORPO = 14
 const PASSO = 8.4
@@ -40,9 +40,9 @@ const LINHA = 21
 const MARGEM = 24
 const TOPO = 44
 
-const xml = (s) =>
+export const xml = (s) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const n2 = (n) => String(Math.round(n * 100) / 100)
+export const n2 = (n) => String(Math.round(n * 100) / 100)
 
 /**
  * One printed line as runs of `{ texto, frente, fundo, forte, fraco }`. Only the codes

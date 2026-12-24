@@ -1195,20 +1195,30 @@ export default [
     limite: 12,
   },
   {
-    // THE IMAGE IS A DOCUMENT TOO. The README opens with the scoreboard and
-    // says it is the real output; for weeks it was a hand-kept SVG, and on
+    // THE IMAGE IS A DOCUMENT TOO. The README opened with the scoreboard and
+    // said it was the real output; for weeks it was a hand-kept SVG, and on
     // 2026-09-16 it showed `14 of 14 · 4 not applicable` while the run printed
     // `15 of 15 · 3 not applicable` — the same drift `numbers` closes for the
     // text, in the one place a reader checks first by running `npx`. It sits
     // right after `numbers` because it is the same family: a copy of the source
     // that has to be regenerated TOGETHER with the change that made it stale.
+    //
+    // The catch the README opens with today is held here too, in the same step:
+    // it is drawn from a run of rebar-security, one file per language and width.
     nome: 'scoreboard',
     comando: node('tooling/scoreboard.mjs', '--verificar'),
-    exige: ['tooling/scoreboard.mjs'],
-    dica: 'The README image no longer matches what rebar-check prints on this repository — regenerate with `node tooling/scoreboard.mjs` and commit the SVG TOGETHER with the change that moved the score.',
+    exige: [
+      'tooling/scoreboard.mjs',
+      'tooling/caught.mjs',
+      'tooling/report/svg.mjs',
+      'tooling/rebar-check/index.mjs',
+      ...RUNTIME_DO_NAVEGADOR,
+      ...RUNTIME_DO_REBAR_SECURITY,
+    ],
+    dica: 'A picture of the documents no longer matches what the programs print — regenerate with `node tooling/scoreboard.mjs` and commit the SVG files TOGETHER with the change that moved them.',
     extrair: /^scoreboard/i,
     tempoLimite: 1 * MINUTO,
-    limite: 4,
+    limite: 8,
   },
   {
     nome: 'format',
@@ -1350,9 +1360,11 @@ export default [
     exige: [
       'tooling/report/prove-report.mjs',
       'tooling/report/svg.mjs',
+      'tooling/caught.mjs',
       'tooling/report/proofs/validar-esquema.mjs',
       'tooling/report/proofs/sarif-schema-2.1.0.json',
       'tooling/rebar-check/index.mjs',
+      ...RUNTIME_DO_NAVEGADOR,
       ...RUNTIME_DO_REBAR_SECURITY,
     ],
     dica: 'The report changed. If the layout test fell, read the new lines as a person would and write them there. If a SARIF, annotation or escaping test fell, a machine would act on what a repository wrote.',

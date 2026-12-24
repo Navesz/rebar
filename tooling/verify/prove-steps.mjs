@@ -751,6 +751,78 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
   })
 })
 
+// ──────────────────────────── the `scoreboard` step — the pictures are of a run
+//
+// The README opens with a picture of an attack being caught, and says it was drawn from a
+// run. The sentence is worth what this step catches: a file edited by hand, a file nobody
+// regenerated, a file that is gone. The three are planted together because each run of the
+// tool starts both rulers.
+
+test('the `scoreboard` step · FAILS and names each picture that is stale or missing', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'rebar-quadros-'))
+  try {
+    for (const nome of ['rebar-check', 'security', 'report'])
+      await copiarSem(join(RAIZ, 'tooling', nome), join(tmp, 'tooling', nome), 'proofs')
+    for (const rel of [
+      'package.json',
+      'new/gate/arquivos/mcp.json',
+      'tooling/scoreboard.mjs',
+      'tooling/caught.mjs',
+      'tooling/secret/scan-secret.mjs',
+    ])
+      await cp(join(RAIZ, rel), join(tmp, rel))
+    const assets = join(tmp, 'docs', 'assets')
+    await mkdir(assets, { recursive: true })
+    // rebar-check judges a repository, and this one only has to be the same twice.
+    for (const args of [
+      ['init', '-q'],
+      ['add', '-A'],
+    ])
+      assert.equal(spawnSync('git', ['-C', tmp, ...args], { windowsHide: true }).status, 0)
+    const rodar = (...args) => {
+      const r = spawnSync(process.execPath, ['tooling/scoreboard.mjs', ...args], {
+        cwd: tmp,
+        encoding: 'utf8',
+        windowsHide: true,
+      })
+      return { codigo: r.status, saida: `${r.stdout ?? ''}${r.stderr ?? ''}` }
+    }
+
+    assert.equal(rodar().codigo, 0)
+    const nova = rodar('--verificar')
+    assert.equal(nova.codigo, 0, `a picture drawn just now is stale:\n${nova.saida}`)
+    // The catch does not depend on this tree, so the committed one has to be the same.
+    assert.equal(
+      await readFile(join(assets, 'rebar-caught.svg'), 'utf8'),
+      (await readFile(join(RAIZ, 'docs/assets/rebar-caught.svg'), 'utf8')).replace(/\r\n/g, '\n'),
+    )
+
+    const trocar = async (nome, de, para) => {
+      const texto = await readFile(join(assets, nome), 'utf8')
+      assert.ok(texto.includes(de), `${nome} does not say "${de}"`)
+      await writeFile(join(assets, nome), texto.replace(de, para), 'utf8')
+    }
+    await trocar('rebar-caught.svg', '4 failed', '5 failed')
+    await rm(join(assets, 'rebar-caught-narrow.es.svg'))
+    await trocar('rebar-scoreboard.svg', 'exit ', 'exit 9')
+    const velha = rodar('--verificar')
+    assert.equal(velha.codigo, 1, `three wrong pictures passed clean:\n${velha.saida}`)
+    assert.deepEqual(
+      velha.saida
+        .trim()
+        .split('\n')
+        .map((l) => /docs\/assets\/(\S+) (is missing|DIVERGED)/.exec(l)?.slice(1).join(' ')),
+      [
+        'rebar-caught.svg DIVERGED',
+        'rebar-caught-narrow.es.svg is missing',
+        'rebar-scoreboard.svg DIVERGED',
+      ],
+    )
+  } finally {
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
 // ──────────────────────────────── the `sintaxe` step — "is the code code?"
 //
 // THE FINDING THIS CLOSES, measured on 02/09 with the same method as the finding
