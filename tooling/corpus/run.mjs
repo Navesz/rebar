@@ -30,6 +30,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { REGRAS as DO_CHECK } from '../rebar-check/index.mjs'
+import { PALAVRAS_DA_CASA } from '../report/proofs/portugues.mjs'
 import { REGRAS as DA_SEGURANCA } from '../security/index.mjs'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
@@ -120,6 +121,39 @@ function medir(dir, regua) {
       })
   }
   return { desfechos, falhas }
+}
+
+/**
+ * The report itself, on the three repositories it was designed against. A layout test
+ * holds a sample; this holds what a stranger sees: English, no line wider than the report
+ * unless it is a place, a place or a file to write under every failure, and on ky, the
+ * shortest of them, one screen.
+ */
+const ROSTO = { 'sindresorhus/ky': 40, 'simonw/llm': 60, 'anthropics/claude-code-action': 100 }
+
+function defeitosDoRosto(repo, dir) {
+  if (!ROSTO[repo]) return []
+  const saida = []
+  for (const regua of Object.keys(REGUAS)) {
+    const { stdout } = spawnSync(process.execPath, [REGUAS[regua].programa, '.'], {
+      cwd: dir,
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, GITHUB_ACTIONS: '', NO_COLOR: '1', COLUMNS: '100' },
+    })
+    const linhas = stdout.trimEnd().split('\n')
+    const diz = (s) => saida.push(`${regua} report: ${s}`)
+    if (linhas.length > ROSTO[repo]) diz(`${linhas.length} lines, over ${ROSTO[repo]}`)
+    for (const l of linhas) {
+      const nossa = PALAVRAS_DA_CASA.exec(l)
+      if (nossa) diz(`"${nossa[0]}" in: ${l}`)
+      if ([...l].length > 100 && !/^ {2}\S+$/.test(l)) diz(`wider than 100 columns: ${l}`)
+    }
+    for (const bloco of stdout.split('\n\n').filter((b) => b.startsWith('✗ ')))
+      if (!/^ {2}\S+:\d+/m.test(bloco) && !/^✗ \S+ +no /.test(bloco))
+        diz(`a failure with no place: ${bloco.split('\n')[0]}`)
+  }
+  return saida
 }
 
 const lugar = (a) =>
@@ -340,16 +374,18 @@ function principal(args) {
   for (const entrada of alvos) {
     const inicio = Date.now()
     let medido
+    let rosto
     try {
       const dir = clonar(entrada, base, corpus.depth)
       medido = Object.fromEntries(Object.keys(REGUAS).map((regua) => [regua, medir(dir, regua)]))
+      rosto = defeitosDoRosto(entrada.repo, dir)
     } catch (e) {
       quebrados++
       console.log(`! ${entrada.repo}: ${e.message}`)
       continue
     }
     const gravando = args.includes('--record')
-    const linhas = gravando ? [] : comparar(entrada, medido)
+    const linhas = gravando ? [] : [...comparar(entrada, medido), ...rosto]
     if (gravando) {
       entrada.expected = Object.fromEntries(
         Object.entries(medido).map(([k, v]) => [k, agrupar(v.desfechos)]),

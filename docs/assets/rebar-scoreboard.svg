@@ -78,9 +78,9 @@
     <text x="24" y="600" fill="#8d949e" textLength="8.4">–</text>
     <text x="40.8" y="600" fill="#d7dbe0" textLength="58.8">raw-hex</text>
     <text x="234" y="600" fill="#8d949e" textLength="344.4">does not apply: no .css in the repository</text>
-    <text x="24" y="642" fill="#8d949e" textLength="764.4">not judged as product code: 35 test files (domains/privilegio-de-banco/privilegio.test.mjs,</text>
+    <text x="24" y="642" fill="#8d949e" textLength="764.4">not judged as product code: 36 test files (domains/privilegio-de-banco/privilegio.test.mjs,</text>
     <text x="24" y="663" fill="#8d949e" textLength="428.4">new/gate/prove-elos.mjs, new/gate/prove-map.mjs, …)</text>
-    <text x="24" y="684" fill="#8d949e" textLength="840">not judged as product code: 667 proof case files (tooling/rebar-check/proofs/cases/ai-coauthorship/,</text>
+    <text x="24" y="684" fill="#8d949e" textLength="840">not judged as product code: 690 proof case files (tooling/rebar-check/proofs/cases/ai-coauthorship/,</text>
     <text x="24" y="705" fill="#8d949e" textLength="512.4">tooling/rebar-check/proofs/cases/ai-coauthorship__allowlist/,</text>
     <text x="24" y="726" fill="#8d949e" textLength="579.6">tooling/rebar-check/proofs/cases/ai-coauthorship__dependency-bot/, …)</text>
     <text x="24" y="747" fill="#8d949e" textLength="730.8">not judged as product code: 28 template files (new/gate/arquivos/, new/site/blocks/, …)</text>

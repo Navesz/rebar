@@ -8,6 +8,44 @@ Counts are not written here on purpose: the numbers that belong to this tree liv
 in the READMEs and in `ESTADO.md`, where `node tooling/numbers.mjs` keeps them
 honest. A number copied into a changelog is a number nothing regenerates.
 
+## [0.2.1] — 2026-12-24
+
+Output a person can act on, and the false alarms that the first run over 20 public
+repositories found. Nothing that passed can fail.
+
+**The report is new.** What failed comes first: one place per line, as `path:line:column`,
+five per rule, with why it matters and what to do. Then what is worth one look, and the
+verdict on the last line. `--all` shows every rule and every place. The text of the old
+scoreboard is gone; a job that parsed it should read `--json`, whose shape did not change.
+
+- **`--format=sarif`** and **`--sarif-file=<file>`** write SARIF 2.1.0, and the Action has
+  a `sarif-file` input. Inside a GitHub workflow the findings are also annotations on the
+  diff, ten errors and ten warnings per ruler, every rule once before any rule twice.
+- **`--json=v2`** has English names and every finding on its own. `--json` is what it was.
+- The report names secret kinds in English. The allowlist takes English keys (`rule`,
+  `reason`, `file`, `pointer`, `server`) beside the first ones, `rebar-secret-ok:` means
+  the same as `rebar-segredo-ok:`, and `--suggest-allowlist` writes the entries in English.
+- A name somebody gave a tracked file cannot become a command in a GitHub log.
+- An option with a letter too many (`--jsonx`) is refused. It used to be read as `--json`.
+- `package.json` lists what the package is. `npx github:Navesz/rebar` installs 76 files
+  and not 763. `tooling/package/build.mjs` builds the npm package, which is not published.
+
+**Can only turn red into green**
+
+- **`hardcoded-secret`**: an expression with no quotes in a language where text has them, such
+  as a Terraform reference or a call to `getenv`; a hole in a template, `{name}`; the address
+  of a token endpoint; and a vendor prefix followed by the alphabet. A value that starts with
+  FAKE, or the password every manual types, is a warning in a test. A tracked `.env` is
+  reported once, by `env-committed`.
+- **`hidden-unicode`**: the one variation selector GitHub leaves in the anchor of a heading
+  with an emoji. A second one there still fails.
+- **`env-example`**: the variables a GitHub runner sets by itself, the ones `action.yml`
+  hands to its own code, and what a file under `examples/` reads.
+- **`formatter`**: eslint with `indent` on in its config checks the layout.
+
+[`tooling/corpus`](tooling/corpus/README.md) holds those 20 repositories, each at one commit,
+with the verdict every rule should give and a judgment on every failure.
+
 ## [0.2.0] — 2026-12-24
 
 The rulers tell the truth: one attack that passed now fails, and what they accused

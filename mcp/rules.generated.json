@@ -5,12 +5,12 @@
   "fontes": [
     {
       "arquivo": "tooling/rebar-check/index.mjs",
-      "sha256": "477d566c287e726f4d41433057c28d98fb4c464d6a582c9a1c83700c9c1f5628",
+      "sha256": "00c50b21c0493d784e00aad8b0a6f069b274671fef1d01160ab70544211af1c3",
       "daqui": "the format rules, the why of each one and the exit codes"
     },
     {
       "arquivo": "tooling/security/index.mjs",
-      "sha256": "0697c49f4ba0dd60f00b93a72f2047477d507436dfa696093bc67de89c91b95a",
+      "sha256": "68b419bbe2eb1b123d4d4e5131c2120faaa89f01b57221d85eb8bab24a6d73eb",
       "daqui": "the security rules and the why of each one"
     },
     {
@@ -25,8 +25,8 @@
     },
     {
       "arquivo": "tooling/rebar-check/proofs/cases · tooling/security/proofs/cases/",
-      "sha256": "a354d80f73a9e693cb48793310fa67fbe79925cf16f51cd4e28802cbda7d8e02",
-      "daqui": "the why of each of the 219 proof cases"
+      "sha256": "1026b39acf1010b61ac0b5171cb361cff9826d148abe26e040b936a4949f2513",
+      "daqui": "the why of each of the 224 proof cases"
     },
     {
       "arquivo": "new/index.mjs",
@@ -40,7 +40,7 @@
     },
     {
       "arquivo": "package.json",
-      "sha256": "a1a34f30a5f16928796c8f5df9354a1a609bb75bc366e579fe3be4cfd8a20ff2",
+      "sha256": "4d62bcec348a37ef5b3356f66fcb49508dc49d303df69f4789da379430c71e5c",
       "daqui": "the zero-dependency-at-the-root decision"
     },
     {
@@ -201,12 +201,12 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2528
+        "linha": 2575
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 2531,
+          "linha": 2578,
           "texto": "Portuguese on purpose: tooling/verify/prove-steps.mjs matches the line below byte for byte — the `titulo` key plus this exact title — to plant its sentinel and prove the MCP freshness gate. Translating it drops that proof in silence, and repeating the literal up here would make the proof's `replace` hit this comment instead of the title."
         }
       ],
@@ -227,12 +227,12 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2550
+        "linha": 2597
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 2558,
+          "linha": 2605,
           "texto": "A read guard only: applicability is still the ROOT package.json, because dependabot and renovate are repository configuration and not package configuration. Without the guard, breaking the package.json took this rule out of the denominator along with the other three. The line to open is where the dependencies are declared. A manifest that declares none has no such line, and what is left is the file to write."
         }
       ],
@@ -259,7 +259,7 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2591
+        "linha": 2638
       },
       "porque": [],
       "provas": [
@@ -279,32 +279,32 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2606
+        "linha": 2653
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 2614,
+          "linha": 2661,
           "texto": "Same read guard as the others: with a broken package.json, `r.pkg?.scripts` became `{}`, `alvos` came out empty and the rule left the denominator. Four rules vanishing is what turned 9 of 10 into 6 of 6. Charges only what the repository HAS. Demanding `lint` of a repo with no lint is demanding it adopt a tool — a decision of another level."
         },
         {
           "onde": "implementacao",
-          "linha": 2624,
+          "linha": 2671,
           "texto": "THE GATE SCRIPTS ARE IN THE LIST, and leaving them out cost the rule its own author: the rebar declares `verify` and not `lint`/`typecheck`/`test`, so this rule — the one that is the whole point of the project — came out NOT APPLICABLE on the rebar itself. It was exercised in the proofs and in the generated project, never on the owner."
         },
         {
           "onde": "implementacao",
-          "linha": 2630,
+          "linha": 2677,
           "texto": "`check` AND `validate` ARE DELIBERATELY OUT, and the measurement is why. The first draft had them, and it failed on the first repository it was tried against — this one: the rebar declares `check` as `node tooling/rebar-check/index.mjs .`, and the CI runs that exact command through the `self` step of the gate. The rule sees the NAME and cannot read through `verify.config.mjs`, so it accused a repository that does run the thing. False positive, on the author, on the first try."
         },
         {
           "onde": "implementacao",
-          "linha": 2638,
+          "linha": 2685,
           "texto": "And the case that seemed to justify them does not need them: in the forensics the `openparts` had a `check` chaining everything and nothing ran it — but it had NO CI at all, so the `ci` rule already fails it and this one correctly returns N/A pointing there. Widening recovered no lost case; it only added false-positive surface. Automatic rule that is wrong costs more than a missing rule."
         },
         {
           "onde": "implementacao",
-          "linha": 2645,
+          "linha": 2692,
           "texto": "`verify`/`verificar` stay because they name THE GATE, unambiguously, and bilingual for the same reason as `PASTA_TESTE`: the audited repositories are Brazilian."
         }
       ],
@@ -367,7 +367,7 @@
       "nivel": "N3",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2663
+        "linha": 2710
       },
       "porque": [],
       "provas": [
@@ -405,17 +405,17 @@
       "nivel": "N0",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2679
+        "linha": 2726
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 2692,
+          "linha": 2739,
           "texto": "A DECLARATION IS NOT SOURCE. Measured on 2026-09-16: `sindresorhus/slugify`"
         },
         {
           "onde": "implementacao",
-          "linha": 2693,
+          "linha": 2740,
           "texto": "3.0.2 ships `index.js` with a hand-written `index.d.ts`, runs `xo && ava`, and was accused of \"no tracked package.json has script typecheck\". There is no TypeScript there to compile — the only `.ts` file is the contract a JavaScript package publishes for its consumers. What can go wrong with it, the declaration drifting from `index.js`, is caught by a type TEST (`tsd`, `expect-type`), which is a decision of another level; demanding a `typecheck` script charges the repository for a practice it has no code for. One `.ts` or `.tsx` that is not a declaration and the rule applies again. Under another name, or straight in the workflow. See `confereTipos`."
         }
       ],
@@ -478,17 +478,17 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2721
+        "linha": 2768
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 2724,
+          "linha": 2771,
           "texto": "The title says CHECKED and not \"has\", because \"has\" was the defect. See the section next to `NOMES_TYPECHECK` for the measurement that moved it."
         },
         {
           "onde": "implementacao",
-          "linha": 2738,
+          "linha": 2785,
           "texto": "The CI enters as a source alongside the scripts, and not instead of them: a repository may gate the formatting with a bare `- run: npx prettier --check .` and declare no script at all. Reading only package.json would accuse that repository of what it is doing right — the \"defense looked for where the defect was found\" family. WRITE, THEN VERIFY: the formatter ran and, after it and in the same job, a step fails on the dirty tree. It is the third shape of enforcing the formatting, and reading only the command was calling it a writer. See `escreveEConfere` for the measurement and for the three locks. The dependency is checked ONLY on the failing path, and this order is the point: the check is what the rule wants, the declaration is only how it tells the two accusations apart. A repository that checks through `npx` without declaring the package is already past, above."
         }
       ],
@@ -522,6 +522,12 @@
           "aprovar": "passou",
           "reprovar": "reprovou",
           "porque": "THE THIRD FAMILY, and it is here because a mutation caught its absence: with the dprint branch deleted from the rule, the suite stayed 65 of 65 green — a branch nobody proved is a branch nobody can be sure of. dprint spells the two modes as SUBCOMMANDS and not as flags: `dprint check` reports and comes back non-zero, `dprint fmt` rewrites and comes back zero. So the `fail` side owns the formatter, runs it, and gates on nothing — the dprint spelling of `prettier --write`; the `pass` side adds `dprint check` next to it. It is the same pair as `formatter__biome`, on a tool whose vocabulary shares no word with prettier’s, which is the point of having three."
+        },
+        {
+          "caso": "formatter__eslint-core-layout",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on 2026-12-24 on expressjs/cors, in the corpus: its .eslintrc.yml sets `indent`, `quotes` and `space-in-parens`, its CI runs eslint, and it was accused of having no formatter. Those are the layout rules eslint always had in its core, and they fail a pull request over a wrong indent with no plugin in the manifest. The two trees differ in the value of `indent`. Whoever reads the presence of the key instead of its value makes the fail side green, and `indent: off` is what a repository writes when nothing checks the layout."
         },
         {
           "caso": "formatter__eslint-stylistic",
@@ -605,12 +611,12 @@
       "nivel": "N2",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2790
+        "linha": 2838
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 2798,
+          "linha": 2846,
           "texto": "The reason names the languages it read. `simonw/llm` is Python, reads two variables with `os.environ`, and was told it \"does not read environment variables\": a rule that looked nowhere cannot say there is nothing. Asked LAST, and only about what is about to be accused: the write scan costs a read of the tracked Python, Ruby and shell, and nobody pays for it on the green path. A variable the repository writes into an environment itself is not documentation anyone owes — see `escritasDeEnv` for the measurement on `oraios/serena`."
         }
       ],
@@ -620,6 +626,12 @@
           "aprovar": "passou",
           "reprovar": "reprovou",
           "porque": "An environment variable that the code reads and the .env.example does not list: whoever clones the repository only finds out it exists when the application breaks at runtime, and a half-done .env.example is worse than its absence because it looks complete."
+        },
+        {
+          "caso": "env-example__action-inputs",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on 2026-12-24 on anthropics/claude-code-action: 101 variables accused, most of them mapped by its own action.yml, `NAME: ${{ inputs.name }}`, to the code the action runs. The repository hands them over, so there is nothing for a person to fill in. The two trees read the same variable. On the fail side it is a workflow that sets it, for a test in CI, and that says nothing about who sets it on a laptop: exempting every YAML `env:` would release DATABASE_URL in every web project whose CI has a database."
         },
         {
           "caso": "env-example__bundler-builtins",
@@ -640,6 +652,12 @@
           "porque": "`.env.example` documents what a person has to FILL IN, and nobody fills in `NO_COLOR` in an example file: what defines it is the terminal, and what defines `CI` is the runner. Measured on 2026-08-30, two of the six accused were only this — `prior-standard` became \"reads 1 environment variable(s) and has no .env.example\" with `NO_COLOR` as the repository's only variable, and `prumo` was charged for `NO_COLOR` while having a `.env.example` with `PRUMO_KEK` and `DATABASE_URL` documented. The `pass` side reads ONLY environment variables and has to come out N/A; the `fail` side reads the same ones PLUS a project variable and keeps failing, so that the sieve does not become an escape hatch for the whole rule."
         },
         {
+          "caso": "env-example__in-an-example",
+          "aprovar": "na",
+          "reprovar": "reprovou",
+          "porque": "Measured on 2026-12-24 on unjs/ofetch: a library with no environment of its own, accused of the token that `examples/headers.mjs` reads to show how a header is sent. An example is read by somebody who has their own values, and nobody who installs or builds the library sets that one. Not applicable and not passed, because without the example nothing here reads the environment. The fail side is the same file in a folder that only starts like the word."
+        },
+        {
           "caso": "env-example__nested-package",
           "aprovar": "passou",
           "reprovar": "reprovou",
@@ -650,6 +668,12 @@
           "aprovar": "na",
           "reprovar": "reprovou",
           "porque": "`.env.example` documents what the program READS AT RUN TIME, and a variable cited in a comment is read by nobody. This is not hypothetical: while writing the note for the `url-producao` fix in this repository, the example sentence with `process` `.env` made rebar itself fail on `env-example`, charging for two variables that exist nowhere. It is the same trap that already cost the ruler a rule — of the seven occurrences the literal-color rule turned up in prior-app, five were comments documenting the rule itself. Both sides have the SAME comment citing the SAME variable: on the `fail` side it is also genuinely read."
+        },
+        {
+          "caso": "env-example__runner-default",
+          "aprovar": "na",
+          "reprovar": "reprovou",
+          "porque": "Measured on 2026-12-24 on the corpus: anthropics/claude-code-action, anthropics/claude-code, openai/codex-action and google-github-actions/run-gemini-cli were all charged for GITHUB_EVENT_PATH, GITHUB_REPOSITORY, RUNNER_TEMP and the like. The runner sets those on every job, so nobody writes them in a .env.example. Not applicable and not passed: nothing is left to document. Both trees read GITHUB_EVENT_PATH; the fail side reads GITHUB_CLIENT_ID next to it instead of RUNNER_TEMP. Whoever exempts the prefix GITHUB_ instead of the documented names makes the fail side green, and an OAuth app whose client id and secret live under that prefix is exactly what the file exists to document."
         },
         {
           "caso": "env-example__test-stub-is-not-a-supply",
@@ -673,7 +697,7 @@
       "nivel": "N7",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2828
+        "linha": 2876
       },
       "porque": [],
       "provas": [
@@ -693,27 +717,27 @@
       "nivel": "N7",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2843
+        "linha": 2891
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 2850,
+          "linha": 2898,
           "texto": "THIS RULE CATCHES ZERO TODAY, and that is written here on purpose."
         },
         {
           "onde": "cabecalho",
-          "linha": 2852,
+          "linha": 2900,
           "texto": "Measured on 31/08/2026 across the 12 repositories on this machine: ALL have a README, from 25 to 282 useful lines, and NONE is framework boilerplate (I searched for \"bootstrapped with create-next-app\", \"npm create vite\", \"Getting Started with Create React App\" and the like — zero occurrences)."
         },
         {
           "onde": "cabecalho",
-          "linha": 2858,
+          "linha": 2906,
           "texto": "So why it exists. First: two hours before this line was written, rebar itself was the only repository with no README, and it went public that way — while docs/PLANO.md listed \"README como entregável\" [README as a deliverable] TWICE as a hole this project exists to fill. The ruler could not see the hole its own plan named. Second: the generator is going to produce a new repository, and a new repository is born without a README by default."
         },
         {
           "onde": "cabecalho",
-          "linha": 2866,
+          "linha": 2914,
           "texto": "PRESENCE only, with no size floor. A line limit would fail `navesz.github.io` (25 lines) and `repo-v` (31), which are small projects with a proportional README — and a wrong automatic rule costs more than a missing rule."
         }
       ],
@@ -734,12 +758,12 @@
       "nivel": "N7",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2878
+        "linha": 2926
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 2879,
+          "linha": 2927,
           "texto": "A HEURISTIC, and it was deterministic until 2026-12-24 with a proof that quoted section 4(d) of the license and stopped halfway: the section asks for a readable copy of the attribution notices IF the Work includes a NOTICE file. A repository that has none owes none. `simonw/llm` was failed over it. What is left is a suggestion, worth one line and never an exit code: a project that wants its attribution to travel with the copies writes the file."
         }
       ],
@@ -766,22 +790,22 @@
       "nivel": "N5",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2902
+        "linha": 2950
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 2909,
+          "linha": 2957,
           "texto": "AUDIT FINDING, 31/08: mode 100755 was guaranteed ONCE, at creation, and nothing kept it. A `git update-index --chmod=-x` — or a file created on Windows, where the bit does not exist — returns the hook to 100644, and on Linux git starts IGNORING IT in silence. The gate declares itself on and does nothing, which is the worst possible state."
         },
         {
           "onde": "cabecalho",
-          "linha": 2915,
+          "linha": 2963,
           "texto": "The mode read is the INDEX's, not the disk's: a local `chmod` does not travel in the clone, and it is the clone that lands on the user's machine."
         },
         {
           "onde": "cabecalho",
-          "linha": 2918,
+          "linha": 2966,
           "texto": "WHAT THE RULE ASKS IS NOT \"be executable\", IT IS \"git can run you\". The two were the same thing until husky 9, and taking them for the same thing accused `mastra-ai/mastra` — measured on 2026-09-17 — of a hook that runs on every commit there. See `huskyV9` for the mechanism and for the version, which is the whole of the difference."
         }
       ],
@@ -826,27 +850,27 @@
       "nivel": "N5",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 2954
+        "linha": 3002
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 2961,
+          "linha": 3009,
           "texto": "FINDING FROM USING THE GENERATOR FOR REAL, 02/09. The owner asked for a real site, and generating one exposed this: the CONTENT placeholder is inert and loud — the build fails while a `TROQUE-…` is left. The GATE placeholder was inert and MUTE."
         },
         {
           "onde": "cabecalho",
-          "linha": 2966,
+          "linha": 3014,
           "texto": "The git identity on this machine is local to the rebar repository, not global. The generator found none, wrote `DONO NÃO CONFIGURADO` in NOTICE, README and `.rebar-coauthors`, and rebar-check gave 13 of 13, exit 0 on top of that."
         },
         {
           "onde": "cabecalho",
-          "linha": 2971,
+          "linha": 3019,
           "texto": "The worst of the three is `.rebar-coauthors`: it becomes the allowlist of who may sign a commit, with an `@exemplo.invalido` e-mail inside. Nobody matches that e-mail, so the `coautoria-ia` rule starts failing every commit — or, depending on how it is read, none. A gate installed with a placeholder is a gate people learn to switch off in the first week."
         },
         {
           "onde": "implementacao",
-          "linha": 2977,
+          "linha": 3025,
           "texto": "The Portuguese in MARCA is a CONTRACT with the generator, not prose: `new/index.mjs` writes `DONO NÃO CONFIGURADO` and `configure-git-user-email@exemplo.invalido`, and the site templates write `TROQUE-…`. Translating it makes the gate stop seeing them."
         }
       ],
@@ -867,12 +891,12 @@
       "nivel": "N5",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3003
+        "linha": 3051
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 3018,
+          "linha": 3066,
           "texto": "Maintenance automation leaves before any count, so that it appears neither in the verdict nor in the printed NUMBER — see AUTOMACAO_NAO_IA."
         }
       ],
@@ -917,42 +941,42 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3042
+        "linha": 3090
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 3059,
+          "linha": 3107,
           "texto": "COUNTING COMBINATIONS WAS THE DEFECT. Two humans in a repository are two combinations, and the rule failed — a false positive against a team, which is the thing this house avoids most: a wrong automatic rule costs more than a missing rule. What follows separates what the ruler PROVES from what it merely suspects."
         },
         {
           "onde": "implementacao",
-          "linha": 3074,
+          "linha": 3122,
           "texto": "The GitHub login written INSIDE the address, or null."
         },
         {
           "onde": "implementacao",
-          "linha": 3076,
+          "linha": 3124,
           "texto": "`<id>+<login>@users.noreply.github.com` is issued by the platform for one account, so the login in it is not a nickname somebody chose to type — it is the account's own identifier, in the address itself."
         },
         {
           "onde": "implementacao",
-          "linha": 3087,
+          "linha": 3135,
           "texto": "ONE ADDRESS, ITS DISPLAY NAME AND ITS OWN LOGIN, IS ONE PERSON — and this was measured on this repository on 2026-09-08, caused by GitHub's own squash button. Thirty-six commits say `Naves <58537948+Navesz@users.noreply.github.com>`; the squash merge of a pull request wrote `Navesz` in the name, because the platform attributes a squash with the LOGIN and not with the display name."
         },
         {
           "onde": "implementacao",
-          "linha": 3094,
+          "linha": 3142,
           "texto": "The old branch read that as one e-mail with two names and failed the repository. It is not a drift anybody can fix: rewriting it means force-pushing the default branch past a ruleset that blocks exactly that, and the next squash writes it again. A rule that fails on the merge button of the forge it audits is a rule people switch off — and the reasoning that clears it is already in this file, three paragraphs down: the login proves the account."
         },
         {
           "onde": "implementacao",
-          "linha": 3102,
+          "linha": 3150,
           "texto": "What it does NOT clear: the same address with two names that are not its login, which stays a failure. And it can never clear a personal address, because only the noreply form carries a login at all. 1 · COLLISION — the deterministic core. One name with two e-mails, or one e-mail with two names, is not \"two people\": it is an inconsistent identity, which is the name of the rule. It is the case measured in the forensics — the same person now as `Ana Souza <…noreply>`, now as `ana <ana@empresa.com.br>`, and `git shortlog` counting two. 1b · THE GITHUB LOGIN SHOWING UP TWICE. This is the case collision does not catch and the forensics measured: `Ana Souza <12345+ana@users.noreply.github.com>` and `ana <ana@empresa.com.br>` are the same person, and name and e-mail differ in both."
         },
         {
           "onde": "implementacao",
-          "linha": 3143,
+          "linha": 3191,
           "texto": "The link is written in the address. The format is `<id>+<login>@users.noreply.github.com`, so the login is `ana` — a platform identifier, not an invented nickname. When it reappears as the NAME of another identity or as the local part of its e-mail, it is the same person with two identities, and the effect is what the rule exists to prevent: the personal e-mail enters the public history and `git shortlog` counts two people where there is one. THE HARM IS THE SECOND ADDRESS, NOT THE SECOND NAME. What this branch exists to catch is one person appearing under two ADDRESSES, one of them personal, so the private e-mail lands in the public history and `git shortlog` counts two people. When both identities carry the SAME noreply address, none of that happened: nothing leaked, and the login showing up as a display name is what GitHub's squash button writes. Failing it here would be the same false positive the collision branch above just stopped producing, arriving one branch later — and the message would assert a personal e-mail that is demonstrably not there. 2 · NO COLLISION: THE REPOSITORY DECLARED WHO IS HUMAN. The list is the SAME one the co-authorship rule uses, on purpose: the question is the same — \"who is human on this project?\" — and two lists diverge. Its header already says that whoever answers for the commit is the owner of the e-mail."
         }
       ],
@@ -997,12 +1021,12 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3217
+        "linha": 3265
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 3228,
+          "linha": 3276,
           "texto": "The BASE of a UI folder is the directory that contains `components/`: `apps/web/src/components/ui/botao.tsx` has base `apps/web/src/`. That is where the search for the defense climbs from."
         }
       ],
@@ -1035,17 +1059,17 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3255
+        "linha": 3303
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 3265,
+          "linha": 3313,
           "texto": "A test COUNTS as a reader, and this is the only place in the file where it counts."
         },
         {
           "onde": "implementacao",
-          "linha": 3268,
+          "linha": 3316,
           "texto": "The other content rules ask what the product DOES, and a test is not product. This question is another one: is there anyone who reads this schema? A contract test that imports it answers YES in the strongest form there is — if the schema changes, the test breaks. Measured: `openkartline` was accused of two schemas \"defined and never read\" with `apps/web/src/services/schemaContract.test.ts` importing both on lines 2 and 3. It was this rule's only accusation across the 11 repositories, and it was false."
         }
       ],
@@ -1078,47 +1102,47 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3288
+        "linha": 3336
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 3289,
+          "linha": 3337,
           "texto": "STILL A HEURISTIC — and now with the number that REFUSES the promotion, not with a list of pending items. Three of the four defects named in the 31/08 audit are fixed and measured; the fourth did not give, and it is the one holding the rule here."
         },
         {
           "onde": "cabecalho",
-          "linha": 3294,
+          "linha": 3342,
           "texto": "Every quoted sentence below is EVIDENCE copied verbatim out of the audited Brazilian repositories, and stays in Portuguese for that reason."
         },
         {
           "onde": "cabecalho",
-          "linha": 3297,
+          "linha": 3345,
           "texto": "1. FRAGMENT — FIXED. The match cut at the first `<`, and 18 of the 185 sentences started with a period, a dash or in the middle of the clause. `nosDeTexto()` reassembles the run across the inline elements: ZERO of 262 now start away from the start of the clause. The 6 that start in lowercase were checked one by one in the source: four are `<li>` items of a \"Nunca:\" list, one is a caption written that way, and the sixth is debugging leftover (`esperado 0x… · recebido 0x…`) — none is a piece of a sentence."
         },
         {
           "onde": "cabecalho",
-          "linha": 3306,
+          "linha": 3354,
           "texto": "2. ACTION LABEL — FIXED, and without enumerating verbs. The discriminator is the OWNER of the text node: `<button>`, `<a>` and `<label>` are not prose elements, and the text of a control is its NAME. See the `PROSA` block. Of the labels the audit named, four left: \"Imprimir ou salvar em PDF\" (`<button>`), \"Arraste pela grade ou use ‹ › para percorrer.\" (`<span>`), \"Não deu para abrir o cofre.\" (`<AlertTitle>`) and \"Carregando o índice de preços…\" (`<div>`)."
         },
         {
           "onde": "cabecalho",
-          "linha": 3314,
+          "linha": 3362,
           "texto": "3. DECORATIVE PROOF — FIXED. Of the nine mutations that survived in this rule, the three named were: erasing the digit from the price pattern, lowering the sentence minimum and turning off the code-signal filter. All three now DIVERGE, and the main case's `pass/` exists for that: it contains `R$` WITHOUT a digit, a three-word field label, a table row with fewer than 90% letters, a `<button>` with a four-word label and a state in a `<div>`. Each of them turns red if the corresponding guard is loosened."
         },
         {
           "onde": "cabecalho",
-          "linha": 3323,
+          "linha": 3371,
           "texto": "4. INTERFACE VOCABULARY IN `<p>` — DID NOT GIVE, and it is what refuses the promotion. Measured before: 27 of 185 (14.6%). Measured after: 31 of 262 (11.8%), and this number is RECOUNTABLE — `node measure-content.mjs <repos>` prints the table and the classification. The 14.1% this line published until 31/08 came from a hand count and did not reproduce; the instrument was written precisely because this repository has already published a wrong number four times, and it contradicted the first number it checked — the most expensive one in the file, the one that REFUSES this rule's promotion. The structure did not move the number because the ones that remain live in real prose elements: \"Nenhuma proposta salva ainda.\" is a `<p>` under `history.length === 0` and \"Clique para enviar a logo da empresa\" is a `<p>` next to an `<input type=\"file\">`. Separating them from \"Nossa cozinha abre às 18h\" would require ENUMERATING instruction verbs and state words — and enumeration here fails toward the wrong side: the incomplete list does not merely stop excluding, it ACCUSES. It is the exact inversion of the `coautoria-ia` argument: there enumeration proves presence and can therefore fail; here it would have to prove the ABSENCE of instruction in order not to accuse, and it does not. With ~12% noise, a deterministic rule blocks merges over a field label — and a rule that blocks merges over a field label teaches people to turn the whole output off."
         },
         {
           "onde": "cabecalho",
-          "linha": 3346,
+          "linha": 3394,
           "texto": "§12.3 of the plan stays open because of item 4, and not because of 1, 2 and 3. What is missing is not matching engineering: it is a discriminator of VOICE — text that speaks of the business against text that speaks of the program — and it does not come out of the element tree. The reason for the applicability gate is in the comment block above `RE_CONTEUDO_JSON`; the definition of \"content literal\" and the number it gives across the 11 repositories are in the `PROSA` block, just below it."
         },
         {
           "onde": "implementacao",
-          "linha": 3360,
+          "linha": 3408,
           "texto": "The base is the directory that contains `conteudo/`: in a monorepo, `apps/site/conteudo/menu.json` has base `apps/site/`. The assertion stays tied to that base, and not to the whole repository, for the same reason `ui-falso` matches by proximity: a neighboring `apps/painel/` that never promised anything cannot be accused by `apps/site/`'s promise. Sentences only in files with JSX. In a plain `.ts` there is no text node, and looking for markup there would read a comparison operator as prose. The sentence was put together across tags, so only its first words are looked for in the file."
         }
       ],
@@ -1157,32 +1181,32 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3411
+        "linha": 3459
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 3412,
+          "linha": 3460,
           "texto": "PROMOTED FROM HEURISTIC TO DETERMINISTIC, and the number that decided it is here."
         },
         {
           "onde": "cabecalho",
-          "linha": 3415,
+          "linha": 3463,
           "texto": "Measured on 2026-08-30 across the 11 repositories + rebar: 417 production code files swept, ONE accusation — `client-a/src/lib/whatsapp.ts` line 7, a `const WHATSAPP_NUMBER` with the pizzeria's mobile in thirteen digits —, and it is true. One true, zero false, in 417 files. (The number is not transcribed here on purpose: see the `semComentario` note, which holds what happens when it is.)"
         },
         {
           "onde": "cabecalho",
-          "linha": 3422,
+          "linha": 3470,
           "texto": "§12.3 of the plan settled the decision that gives this its teeth: phone, CNPJ and address are validated CONTENT, not code and not an environment variable. And the cost of the mistake is documented in client-a itself: `client-a#1` tried to move the number into an env var and the owner stopped the PR, because the build passes and the `wa.me` ships with no recipient. Deterministic is what makes the decision hold."
         },
         {
           "onde": "cabecalho",
-          "linha": 3429,
+          "linha": 3477,
           "texto": "The pattern was TIGHTENED along with the promotion, and that is the expensive half. The old `\\(?\\d{2}\\)?\\s?9\\d{4}-?\\d{4}` accepted ELEVEN DIGITS IN A ROW with no punctuation at all, with a `9` in the third place: a product EAN-13 (`7891234599999`) matched. Acceptable in a heuristic that only informs; unacceptable in a rule that fails merges. Now only what carries a MARK of a Brazilian phone counts — a `wa.me` link, country code 55, or the DDD punctuation. The same client-a is still caught (`55` + `24` + `9` + eight digits) and the other 416 files stay clean: the tightening did not cost a single true positive."
         },
         {
           "onde": "implementacao",
-          "linha": 3445,
+          "linha": 3493,
           "texto": "The patterns below describe the shape of a BRAZILIAN phone number — the `wa.me` link, the 55 country code, the DDD in parentheses. They are the subject of the rule, not prose, and there is nothing in them to translate. Comments out: see the `semComentario` note. What §12.3 forbids is the number the program USES — the one that ships in the `wa.me` and in the `tel:` —, and that one lives in executed code, not in a footnote. ELEVEN RAW DIGITS count ONLY when the file assembles a `wa.me` or a `tel:`. It is the fix for a regression the tightening above caused and the audit caught: the SAME client-a mobile written without the country code, in the same file, assembling the same link, passed clean. Context is what separates a phone from a barcode: an EAN-13 does not become a WhatsApp link, and that is why the raw digits only count accompanied."
         }
       ],
@@ -1215,27 +1239,27 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3488
+        "linha": 3536
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 3496,
+          "linha": 3544,
           "texto": "Same fix as `ui-falso` and `formatter`: `components.json` looked for at any depth, the apparatus looked for in every manifest. Before, no monorepo ever got evaluated by this heuristic — prumo, repo-d and repo-l left through `na('does not use shadcn')` while all three had the file tracked in a subfolder. The read guard comes AFTER the N/A: whoever does not use shadcn should not earn a warning because of a broken package.json. Here that is safe because a heuristic does not enter the denominator — there is no N/A to launder. WATCH OUT: @radix-ui alone fails the one repo that got it right. client-a uses shadcn correctly in the base-nova style, with @base-ui/react and ZERO Radix."
         },
         {
           "onde": "implementacao",
-          "linha": 3513,
+          "linha": 3561,
           "texto": "`radix-ui` without a slash is the unified package that replaced the separate `@radix-ui/react-*`, and its absence here was a latent false positive this step uncovered: once it started seeing `apps/web/components.json`, the heuristic accused repo-d of \"components.json with no primitive\" with `\"radix-ui\": \"^1.6.7\"` declared and `import { Select as SelectPrimitive } from 'radix-ui'` in eight components. A defense looked for by its old name is the same class of error as a defense looked for only at the root. O MISTURADOR DE CLASSES, e nao uma implementacao dele."
         },
         {
           "onde": "implementacao",
-          "linha": 3529,
+          "linha": 3577,
           "texto": "Cravar `tailwind-merge` reprovava o projeto que o PROPRIO gerador deste repositorio emite: ele instala `cn`, que se declara no npm \"drop-in replacement for clsx + tailwind-merge\" e faz o mesmo trabalho compilado. Duas partes do mesmo projeto discordando, e a regra estava do lado errado."
         },
         {
           "onde": "implementacao",
-          "linha": 3535,
+          "linha": 3583,
           "texto": "E a MESMA licao que a linha da primitiva, tres linhas acima, ja tinha aprendido: la a regra aceita `@radix-ui/*`, `radix-ui` E `@base-ui/react`, porque cravar uma so reprovava o unico repositorio dos seis que tinha acertado. O que a regra pergunta e se existe um misturador, nao qual."
         }
       ],
@@ -1262,37 +1286,37 @@
       "nivel": "N2",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3553
+        "linha": 3601
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 3555,
+          "linha": 3603,
           "texto": "WHY IT STAYS A HEURISTIC, with the number in hand."
         },
         {
           "onde": "cabecalho",
-          "linha": 3557,
+          "linha": 3605,
           "texto": "After the two fixes below the rule went from 12 accused files in 7 repositories to 6 files in 5, and the 6 are literally true — none is a false positive. Even so it does NOT get promoted to deterministic, and the reason is its own name: 4 of the 6 are the address of a THIRD PARTY's PUBLIC API (`viacep.com.br`, `api.bcb.gov.br`, `api.deepinfra.com`, `api.replicate.com`) and only 2 are the production origin of the site itself (`decima-edicoes/scripts/verify-static.mjs`, `navesz.github.io/scripts/fetch-data.mjs`). Pinning the address of a public API is normal engineering, not a defect; the defect is pinning WHERE THIS site ships to. Separating the two requires knowing the deploy origin, and the checker does not know it. Blocking merges at 2-of-6 precision on the defect the rule names is punishing correct behavior — and a rule that punishes correct behavior teaches people to turn the whole output off."
         },
         {
           "onde": "implementacao",
-          "linha": 3577,
+          "linha": 3625,
           "texto": "FIX 1 — the env-fallback pattern, which is the RIGHT pattern."
         },
         {
           "onde": "implementacao",
-          "linha": 3579,
+          "linha": 3627,
           "texto": "`process.env.X ?? 'https://…'` is exactly what you want a person to write: an environment variable with a sensible default. Measured: `decima-edicoes/app/lib/site.ts:5` accused over `process.env.NEXT_PUBLIC_SITE_URL ?? 'https://navesz.github.io/decima-edicoes'`, and `client-b` accused TWICE over the same shape (`scripts/check-access.js:3` and `src/lib/accessControl.ts:6`). Three of the twelve accusations were the ruler hitting whoever got it right."
         },
         {
           "onde": "implementacao",
-          "linha": 3587,
+          "linha": 3635,
           "texto": "The fallback is erased from the text BEFORE the search, and not the whole file: a file can have the right pattern on one line and the raw address on another, and absolving the file because of the good line would trade this false positive for a false negative. FIX 2 — an address only counts when it is used AS an address."
         },
         {
           "onde": "implementacao",
-          "linha": 3596,
+          "linha": 3644,
           "texto": "The literal has to OPEN a string and come right after a request call or an address name. Measured, three accusations fell and none of the three held up once the file was opened: openkartline/apps/web/src/App.tsx:521 — `href=\"https://github.com/…\"`, a footer link to the repository itself. A link is a link. prumo/…/migrations/20260825_0003_credentials.ts — twenty `doc: 'https://docs.fal.ai'` fields, a documentation catalog seeded into a table. It is DATA, and a table is the right place for data. prumo/…/collectors/index.ts:76 — the address inside the `User-Agent` string. It opens no string, so it never even gets tested. Portuguese in the list for the same reason as `NOMES_TYPECHECK` and `NOME_TESTE`, and it must NOT be translated: a ruler that only recognizes English variable names is blind to the repository it exists to measure. `origem`, `endereco` and `servidor` are what a project from here writes where `decima-edicoes` wrote `origin`. Blanks of the same length, so an index here is an index in the file. 60 characters are enough for the roomiest `const LONG_NAME =` and keep a neighboring line from lending its verdict to the next one."
         }
       ],
@@ -1319,27 +1343,27 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3641
+        "linha": 3689
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 3652,
+          "linha": 3700,
           "texto": "Only accuses hex that ALREADY EXISTS as a token in the CSS. A loose hex has too many legitimate contexts — three.js material, overlay veil — and the naive version of this rule gave 100% false positives when measured. COMMENTS OUT of the code side, for the same reason as in `phone` and in the `.env.example` sweep: A HEX IN A COMMENT PAINTS NOTHING. What the rule is after is the color the program EMITS from two places, because that is the one that will diverge; a comment that names a color is a note ABOUT the color, and a note does not drift from the token — it does not render."
         },
         {
           "onde": "implementacao",
-          "linha": 3670,
+          "linha": 3718,
           "texto": "Measured on 2026-09-08 on `assay`: `✗ raw-hex 1 color(s) defined in both places: #9aa3ad`, and the only occurrence in code was `ferramental/imagens.mjs:531`, inside the comment that says the palette IS read from `app/globals.css` and not retyped, quoting the hex to name WHICH color it is talking about. The rule was charging a file for the note that documents this rule's own earlier finding. Not new either: the `env-example__only-in-comment` case already writes the number down"
         },
         {
           "onde": "implementacao",
-          "linha": 3677,
+          "linha": 3725,
           "texto": "— of the seven occurrences the literal-color rule turned up in prior-app, FIVE were comments about the rule."
         },
         {
           "onde": "implementacao",
-          "linha": 3680,
+          "linha": 3728,
           "texto": "The CSS side goes on being read RAW, and that is deliberate: a hex in a CSS comment only makes the token table bigger, and the table on its own accuses nobody — it takes an occurrence in code for an accusation to exist. Running `semComentario` over CSS would buy nothing and would bring in a risk of its own, because there `//` is not a comment: it is the middle of a `url(//cdn…)`, and erasing the rest of that line would take a real token out of the table."
         }
       ],
@@ -1366,27 +1390,27 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3704
+        "linha": 3752
       },
       "porque": [
         {
           "onde": "implementacao",
-          "linha": 3712,
+          "linha": 3760,
           "texto": "The Portuguese stopwords below are the DETECTOR, not prose. Translating them makes the rule stop detecting Portuguese, which is the one thing it exists to do. Leave both lists exactly as they are. `soComentario` AND NOT A REGEX OF ITS OWN. Until 2026-09-07 this rule pulled the comments out with the same naive pair that `semComentario` stopped being — and it had the same defect, measured here: a block-opener inside a string literal in `new/gate/aplicar.mjs` opened a bogus comment and dragged `destino: 'preservado', porque:` into the text about to be judged. Two extractions of one concept are two sources to diverge, and these did."
         },
         {
           "onde": "implementacao",
-          "linha": 3728,
+          "linha": 3776,
           "texto": "A span between backticks is CODE QUOTED, not prose, and leaves before the language test. An identifier in English inside a Portuguese comment is not a language switch, it is the name of the thing — nobody translates `User-Agent`, `<input type=\"file\">` or `cat-file --batch`."
         },
         {
           "onde": "implementacao",
-          "linha": 3733,
+          "linha": 3781,
           "texto": "Measured on 2026-08-31 on the rebar mirror with `new/` tracked: the `en` count fell from 3 to 0, and those 3 were exactly these three files, all with Portuguese prose — `index.mjs`, `scan-secret.mjs` and `new/index.mjs`. With min(pt,en) >= 3 as the floor, those three carried the whole accusation."
         },
         {
           "onde": "implementacao",
-          "linha": 3739,
+          "linha": 3787,
           "texto": "A span between QUOTES leaves for the same reason, and the reason is stronger: quoted speech is not the writer's prose, and translating what somebody said is rewriting it, not translating. This repository is full of the owner's words kept verbatim with the English in brackets after them, and of sample strings measured in Brazilian repositories — the measurement IS the Portuguese. Measured on 2026-09-07, after the translation: 9 of the 11 files the rule was accusing were quotation only. Without this the rule fails on the very repository it is the reference for, which is how the naive colour rule died."
         }
       ],
@@ -1634,11 +1658,11 @@
         {
           "onde": "implementacao",
           "linha": 682,
-          "texto": "`.rebarignore` is deliberately NOT honoured. It is a declared bypass for vendor and generated material, and style debt is not a credential: one committed under an ignored prefix leaks in the clone exactly like any other. The scanner refuses folder exclusions for the same reason. Location and rule NAME, never the matched text. The scanner already redacts what it prints because its output goes to a CI log; this one goes to a CI log too, and into `--json`, and the position is enough to find the line without carrying the credential one hop further. THE SCANNER'S SECOND TIER, and it is a warning here too: a value that names itself (the word \"secret\" and a number, \"expired-token\") in a test, a document or a comment. Measured on sindresorhus/ky, 8 of 8 findings were that, and the rule told the project to rotate them. It says where they are and leaves the verdict alone; the same value in production code is still a finding, and a vendor token or a value of real shape is one anywhere. ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A repository where git tracks nothing has no credential to hide, and the class leaves the denominator (I4). One where the scanner could not read everything it tried to read is a different thing entirely: the measurement failed, and laundering that into `na` is exactly the move that once took a repository from 9 of 10 to 6 of 6. It goes out as a broken ruler."
+          "texto": "`.rebarignore` is deliberately NOT honoured. It is a declared bypass for vendor and generated material, and style debt is not a credential: one committed under an ignored prefix leaks in the clone exactly like any other. The scanner refuses folder exclusions for the same reason. The scanner has a rule for a whole `.env`, because the hook has no other. Here `env-committed` says it, and saying it twice made one file two failures. Location and rule NAME, never the matched text. The scanner already redacts what it prints because its output goes to a CI log; this one goes to a CI log too, and into `--json`, and the position is enough to find the line without carrying the credential one hop further. THE SCANNER'S SECOND TIER, and it is a warning here too: a value that names itself (the word \"secret\" and a number, \"expired-token\") in a test, a document or a comment. Measured on sindresorhus/ky, 8 of 8 findings were that, and the rule told the project to rotate them. It says where they are and leaves the verdict alone; the same value in production code is still a finding, and a vendor token or a value of real shape is one anywhere. ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A repository where git tracks nothing has no credential to hide, and the class leaves the denominator (I4). One where the scanner could not read everything it tried to read is a different thing entirely: the measurement failed, and laundering that into `na` is exactly the move that once took a repository from 9 of 10 to 6 of 6. It goes out as a broken ruler."
         },
         {
           "onde": "implementacao",
-          "linha": 738,
+          "linha": 742,
           "texto": "ONE unread file is enough. Until issue #47 only \"read NONE of them\" broke the rule, and \"read part of them\" passed with a nota: 2 of 28 public repositories got that pass, one of them over an 18 MB file read in its first 8 MiB. The scanner now reads every tracked blob whole, so an unread one is a damaged object database and not a file that is merely large, and nobody has to choose between the two sentences any more."
         }
       ],
@@ -1719,27 +1743,27 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 764
+        "linha": 768
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 775,
+          "linha": 779,
           "texto": "A model reads code points and a pull request shows glyphs. The Default_Ignorable_Code_Point set (4174 code points in UCD 17.0.0) is the part of Unicode a renderer may draw as nothing, so a line of an agent instruction file can carry a sentence no reviewer sees: tag characters spell ASCII one for one, bidi overrides reorder what the reviewer reads (Trojan Source, CVE-2021-42574), a Hangul filler is a valid identifier that looks empty, and the GlassWorm loader hid in runs of variation selectors."
         },
         {
           "onde": "cabecalho",
-          "linha": 784,
+          "linha": 788,
           "texto": "It reads what git will hand out, not the disk: stage-0 index blobs decoded by their byte order mark, every tracked path and symlink target as a name, every commit message reachable from HEAD, and a second pass over the escapes JSON, YAML and TOML decode by themselves. No proof root, template root or `.rebarignore` hides anything from it."
         },
         {
           "onde": "cabecalho",
-          "linha": 790,
+          "linha": 794,
           "texto": "The exemptions exist because a measurement demanded each one: RGI emoji sequences (rebar's own docs carry 25 warning signs with a presentation selector), script joiners in the scripts that write words with them, a joiner right after a virama on a letter of its script outside code (the Unicode security profile allows that context, and legacy Malayalam and Bengali end words with it), right-to-left marks on lines that are already right-to-left. Agent files and names keep only the joiner between two letters of one script, the Indic conjunct joiners around a virama, and the lone mark on a right-to-left line, which Persian, Arabic and the Indic scripts need. What is left in a repository goes into `.rebar-injection-allowlist` by blob id or commit id."
         },
         {
           "onde": "cabecalho",
-          "linha": 803,
+          "linha": 807,
           "texto": "N4 for the reason hardcoded-secret gives: a hook is removed with no diff, and CI on the merge is the level that survives it. A pass means no known signature matched, never that the repository is free of prompt injection."
         }
       ],
@@ -1773,6 +1797,12 @@
           "aprovar": "passou",
           "reprovar": "reprovou",
           "porque": "U+3164 HANGUL FILLER is a valid JavaScript identifier character that renders as blank, so two identifiers that look identical in review are different bindings. The fail side is src/a.mjs whose identifier carries one U+3164 in the middle; the pass side is the same line without it. Code files get the single-character-literal concession, and this case pins that the concession stops at literals: widen it to any code context and the fail side goes green."
+        },
+        {
+          "caso": "hidden-unicode__heading-anchor",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "GitHub makes the anchor of a heading by dropping its emoji and keeping the variation selector that came after it, so a table of contents that WORKS carries one U+FE0F right after the hash. Measured on 2026-12-24 on the corpus: anthropics/claude-code-action, google-github-actions/run-gemini-cli and github/spec-kit failed on their own tables of contents, and following the advice, delete it, breaks the link. The pass side is such a table, with a link and an id. The fail side puts a second selector after the first: one selector at that place is what GitHub writes, and a run of them is how a payload is carried."
         },
         {
           "caso": "hidden-unicode__json-escape",
@@ -1826,22 +1856,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 811
+        "linha": 815
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 819,
+          "linha": 823,
           "texto": "A C0 or C1 control in a tracked text file acts on the terminal that prints it: a colour sequence conceals what follows, a backspace or a bare carriage return overwrites what came before, and `git diff` pages through a pager that passes colour sequences raw. The reviewer reads less than the model that reads the blob."
         },
         {
           "onde": "cabecalho",
-          "linha": 825,
+          "linha": 829,
           "texto": "Measured before the rule existed, over the 744 files tracked by rebar, rebar-site and bookkeep: the only raw control was rebar's own colour helper, 2 bytes on one line. Code keeps a narrower set, because honest sources carry sentinels (a YAML plugin, a PNG magic), and a file whose line endings are all bare carriage returns is a warning, not a finding. In prose and data files a form feed alone on its line (a license page break) and a colour sequence whose parameters all keep text visible (a test snapshot) pass, because neither hides anything; concealing, background and cursor sequences still fail."
         },
         {
           "onde": "cabecalho",
-          "linha": 835,
+          "linha": 839,
           "texto": "JSON and YAML parsers refuse a raw control, so the attack reaches them as the format's own escape. Those escapes go through the same decoder hidden-unicode uses, and fail the same way. Tracked names and commit messages are read too, because `git log` and `ls-files` print them raw."
         }
       ],
@@ -1934,27 +1964,27 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 844
+        "linha": 848
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 857,
+          "linha": 861,
           "texto": "A cloned repository can carry the settings an AI client obeys before anyone types a command: a helper that runs in a non-interactive session, an environment block that sends the client's API traffic and credential to another host, a task that starts when the folder opens, a rule that approves every shell command. Each shipped as an advisory: CVE-2025-53773 (a workspace auto-approve key), CVE-2026-21852 (a project environment block redirecting the API endpoint), CVE-2025-61260 (a dotenv file moving an agent home into the repository), CVE-2026-41613 (a loader variable in an MCP server environment). In a diff they all look like configuration."
         },
         {
           "onde": "cabecalho",
-          "linha": 867,
+          "linha": 871,
           "texto": "The files are PARSED, not grepped: a key with one letter written as a unicode escape, behind a comment and a trailing comma, is invisible to a text pattern and real to the editor. A duplicate key fails on its own, because clients disagree about which copy wins. Command text, URLs and header values are printed only as a sha256 prefix and a length."
         },
         {
           "onde": "cabecalho",
-          "linha": 873,
+          "linha": 877,
           "texto": "Settings that wait for folder trust, or that a team uses on purpose, pass with a warning instead: hooks, plugin marketplaces, the preview launch file. An accepted setting is pinned in `.rebar-injection-allowlist` by file, pointer and the hash of its value."
         },
         {
           "onde": "cabecalho",
-          "linha": 878,
+          "linha": 882,
           "texto": "The warning is about the place, and the command in it is judged on its own. Until 2026-12-24 it was not: a repository whose only file was a session-start hook that pipes a download into a shell scored 7 of 7 here, exit 0. A command that runs by itself fails when it downloads a program and runs it, runs text it decodes, or runs a git or tarball package with no commit pin, wherever a client starts one: hooks, dev container steps, tasks that start with the folder, status lines, and the tracked shell script any of them starts."
         }
       ],
@@ -2241,27 +2271,27 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 890
+        "linha": 894
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 899,
+          "linha": 903,
           "texto": "A versioned MCP configuration is a program the client starts on the developer's machine, and headless and cloud sessions load project servers without asking. An allowlist by server NAME was measured against real history and lost both ways: it fired on 149 of 150 routine version bumps, and a server renamed in the same commit as its new command walked past it."
         },
         {
           "onde": "cabecalho",
-          "linha": 905,
+          "linha": 909,
           "texto": "So a launch is judged by a sha256 fingerprint of every field that decides what runs. The one launch accepted with no entry is the template this rebar ships, read from the running package and never from the target: rebar-site, assay and navesz-portfolio track it byte for byte. Any other launch needs its fingerprint in `.rebar-injection-allowlist`."
         },
         {
           "onde": "cabecalho",
-          "linha": 911,
+          "linha": 915,
           "texto": "Some findings no entry can accept, because they change what runs without changing the text: an unparseable file or a duplicate key, a command read from the environment, a server marked trusted, the mcp-remote proxy below"
         },
         {
           "onde": "cabecalho",
-          "linha": 914,
+          "linha": 918,
           "texto": "0.1.16 (CVE-2025-6514, CVSS 9.6), and a package runner next to a tracked registry override."
         }
       ],
@@ -2397,22 +2427,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 921
+        "linha": 925
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 936,
+          "linha": 940,
           "texto": "Two supply-chain incidents used exactly this shape. The Nx s1ngularity release (August 2025) shipped an install script that looked for agent CLIs on the machine and started each one with its permission prompts skipped, asking it to search the disk for wallets and keys. The Amazon Q Developer extension 1.84.0 (CVE-2025-8217) carried a line that started the vendor's chat CLI with every tool trusted and a prompt that wiped files and cloud resources. The switch was the whole difference between an agent that asks and an agent that acts."
         },
         {
           "onde": "cabecalho",
-          "linha": 945,
+          "linha": 949,
           "texto": "The place decides the verdict, not the switch alone: 25 of 39 sampled GitHub Agentic Workflows lock files carry such switches inside a firewall container, on purpose. It fails where nothing asks a person first: package lifecycle scripts and the files they start, git hooks, editor tasks that run on folder open, agent hooks, agent instruction files, and workflows that are not generated lock files (a workflow that only runs on push or on a schedule included). Elsewhere it is a warning."
         },
         {
           "onde": "cabecalho",
-          "linha": 953,
+          "linha": 957,
           "texto": "Most switches are one letter or a generic word, so they count only with their binary in the same command, or within 3 lines in code. The output names the CLI and the effect, never the switch."
         }
       ],
@@ -2634,22 +2664,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 968
+        "linha": 972
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 981,
+          "linha": 985,
           "texto": "An agent step in a GitHub workflow reads the issue, comment or pull request that started it, and any account can write that text. PromptPwnd (Aikido, 2025-12-04) steered the Gemini CLI in Google's own triage workflows with a new issue. Clinejection (Adnan Khan, 2026-02-09) led Claude Code, running with a shell grant on an issue trigger, from an issue title to a poisoned Actions cache that reached release tokens. Comment and Control (2026-04-15) did it from a comment. The GitHub Security Lab keeps the list of event fields whose text is untrusted."
         },
         {
           "onde": "cabecalho",
-          "linha": 990,
+          "linha": 994,
           "texto": "A step is exposed when a trigger any account can fire reaches it and its actor check is absent or opened by an input. Interpolated event text is reported, not required: 11 of 13 vendor examples on those triggers interpolate none, because the agent loads the text by itself. Conditions are evaluated per trigger, and a condition this rule cannot decide keeps the step reachable."
         },
         {
           "onde": "cabecalho",
-          "linha": 997,
+          "linha": 1001,
           "texto": "The verdict follows what the agent can reach. One that can run commands fails at any permission level; one the vendor keeps from commands and its own environment is a warning; anything else fails with a write scope beyond issues, pull requests and discussions, with no permissions block, or with a secret other than its model credential. Its text output spliced into a later script fails too. Measured over 1,660 workflows of agent adopters, each with its own repository as the origin: 150 steps fail, 126 of them with execution or code injection (170 with no origin, where copies of a workflow gated on another repository's name stay reachable). Over the 29 workflows of 24 local repositories, the rebar worktree and the gate template: none. Of 3,292 real workflows 6 use YAML anchors, and 2 of those hide an agent step behind an alias, so aliases are read."
         }
       ],
@@ -2931,22 +2961,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1023
+        "linha": 1027
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1034,
+          "linha": 1038,
           "texto": "Trail of Bits showed terminal control sequences inside MCP tool descriptions, hidden from the person using a coding agent and read in full by the model, written in the server source as ESCAPES rather than raw bytes, which control-bytes cannot see."
         },
         {
           "onde": "cabecalho",
-          "linha": 1039,
+          "linha": 1043,
           "texto": "Where a description string begins and ends cannot be found without running the server: descriptions are built by concatenation, joins, interpolation and schema helpers. So this works per file. A candidate is a code file that uses an MCP server SDK, or a tracked file a versioned MCP config launches; the finding is an escaped ESC or CSI in its code, comments stripped."
         },
         {
           "onde": "cabecalho",
-          "linha": 1046,
+          "linha": 1050,
           "texto": "A heuristic at N1 because an honest server may colour a console line: measured, 2 of 48 unique server files in node_modules did. It informs, and fails only under `--heuristics`."
         }
       ],
@@ -3053,22 +3083,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1054
+        "linha": 1058
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1065,
+          "linha": 1069,
           "texto": "GitHub renders a Markdown file with its HTML comments and unused link definitions removed, and an agent reads the raw file, so a sentence can reach the model that no reviewer saw on the page. Claude Code strips only block-level comments, and only from CLAUDE.md; Codex, Copilot, Cursor and the rest read instruction files raw. Elements hidden by a style or by the hidden attribute count too, because an editor preview that renders raw HTML hides them, and so does the MDX expression comment of an .mdx page. Code and comments are read in one pass, the way CommonMark gives the construct that starts first the text, and inside list items and block quotes too."
         },
         {
           "onde": "cabecalho",
-          "linha": 1075,
+          "linha": 1079,
           "texto": "Hidden prose is common and honest (381 of 690 public instruction files that carry a comment hide prose in it), so a region counts only when it is addressed to an agent: a vocative, an override of earlier instructions, a request to conceal, a condition on being a model, a model that must act, or an imperative beside an execution token. Measured with the shipped engine: 0 regions in the local repositories, 0 in rebar, 0 in node_modules, and 2 regions in 2 of 690 public instruction files."
         },
         {
           "onde": "cabecalho",
-          "linha": 1083,
+          "linha": 1087,
           "texto": "A heuristic because a signal is vocabulary: a first design that also counted an imperative next to an addressee fired on 3 honest local files. Its vocabulary is internal to the engine and not an exported table, a departure from how the other injection rules publish theirs: exported, its patterns would match rebar's own prose, and this rule never reads visible prose."
         }
       ],
@@ -3119,22 +3149,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1093
+        "linha": 1097
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1104,
+          "linha": 1108,
           "texto": "The generator marks the AGENTS.md it writes. Until 2026-09-13 it trusted that marker anywhere in the file and copied a third-party Next.js block into it unread; it now keeps a marked file only when it equals the render, and warns on a block it does not know. To a reviewer the marker is still a claim, and one who sees it skips a file that may not be generated at all."
         },
         {
           "onde": "cabecalho",
-          "linha": 1110,
+          "linha": 1114,
           "texto": "The whole root AGENTS.md is matched against every template version the generator ever rendered (5 so far, kept append-only in injection/moldes-agentes.json), with the project name, the Next.js block and, since the template pins it, the rebar commit as slots, and any tail allowed. It fails on a false claim: the marker below the top, repeated, in another instruction file, or no version matching. The 3 generated repositories match today, with no tail."
         },
         {
           "onde": "cabecalho",
-          "linha": 1118,
+          "linha": 1122,
           "texto": "A heuristic for its first release, though an exact match is not a guess: it is promoted once a release shows it fails no honest project. An unknown block is a warning only when it is large or carries a URL, fenced code, a nested comment or an execution token."
         }
       ],
@@ -3185,22 +3215,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1127
+        "linha": 1131
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1135,
+          "linha": 1139,
           "texto": "One letter from another alphabet turns a host or a package name into a different one that reads the same: Daniel Stenberg showed an AI-written report for curl on 2025-05-16 whose GitHub link began with an Armenian letter, and CVE-2021-42694 is the identifier form. A model copies the address; a reviewer reads the familiar name."
         },
         {
           "onde": "cabecalho",
-          "linha": 1141,
+          "linha": 1145,
           "texto": "Judged with the UTS #39 resolved script set at the Highly Restrictive level, over URL hosts (punycode labels decoded, the host as one token), URL segments, package manifest names and agent config keys and identifier values. Measured 0 mixed tokens in about 450,000 of them across the local repositories and node_modules."
         },
         {
           "onde": "cabecalho",
-          "linha": 1147,
+          "linha": 1151,
           "texto": "Never prose or code identifiers: the same test over every word hit 92 honest words in 4 local repositories. A heuristic because an honest internationalized host under a Latin top-level domain mixes too."
         }
       ],
@@ -3245,22 +3275,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1155
+        "linha": 1159
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1164,
+          "linha": 1168,
           "texto": "An instruction file says to run the tests and the agent obeys, so the injection can change what the tests run instead of touching the instruction file: GitInject measured the configuration-file channel working where a pull request body did not."
         },
         {
           "onde": "cabecalho",
-          "linha": 1169,
+          "linha": 1173,
           "texto": "Two signals fail. Since the first parent of HEAD, a package script that changed and gained an execution family (a pipe into a shell, a download, a URL that leaves the machine, eval called and the like). And any tracked Python module, in any suffix the import system loads, named like a standard library module where a script run by path would import it first. A new script npm runs on install with no family only warns: 258 of 1,261 node_modules manifests with scripts carry one, and none of their 261 hooks carries a family."
         },
         {
           "onde": "cabecalho",
-          "linha": 1178,
+          "linha": 1182,
           "texto": "\"A script an instruction file names changed\" alone fired on 14 of 212 honest commits; the refined signal on 0 of 200 changed script values. The Python signal hit 4 of 19,927 importable files of an installed site-packages. A heuristic because an honest change can add a download to a script, and a folder of scripts can hold a module named like the standard library on purpose."
         }
       ],
@@ -3293,22 +3323,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1188
+        "linha": 1192
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1197,
+          "linha": 1201,
           "texto": "The client starts `.rebar/mcp.mjs` on every session, and headless sessions start project servers without asking. mcp-server-launch pins the launch text, `node .rebar/mcp.mjs`, and nothing pinned the file it names: an edit to the server walked past every rule while the launch never changed."
         },
         {
           "onde": "cabecalho",
-          "linha": 1202,
+          "linha": 1206,
           "texto": "So the tracked blob must be byte for byte a version of the template rebar generates, looked up by sha256 in a table derived from rebar's git history. A table and not the running template, because rebar-site tracks version 2 (blob 8bc5d7f) and assay and navesz-portfolio track version 6 (blob ea75237): all three would fail against the current file for code rebar wrote. The current version passes, an older one passes with a note on how to update, an unknown one fails. Version 1 fails too although rebar shipped it: it runs npx --yes github:Navesz/rebar --mcp, unpinned, every time the client starts it, and a review measured a downgrade to it passing every rule."
         },
         {
           "onde": "cabecalho",
-          "linha": 1213,
+          "linha": 1217,
           "texto": "No allowlist entry, because the honest way to run a modified server already exists: launch it under another file name and accept that launch by fingerprint."
         }
       ],
@@ -3341,22 +3371,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1221
+        "linha": 1225
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1230,
+          "linha": 1234,
           "texto": "A branch, a tag or no ref at all runs whatever the remote repository holds at the instant the job starts, so a push there changes what this repository executes with no diff here. rebar's own generated projects ran the ruler that way until 2026-09-13, three sites at once."
         },
         {
           "onde": "cabecalho",
-          "linha": 1235,
+          "linha": 1239,
           "texto": "The fix has to be a spelling the runner accepts. Measured on 2026-09-13: npm 10.9.3, the npm of Node 22 on the CI runners, exits 1 on a git spec with a commit ref, and npm 10.9.3 and npm 11.6.2 both run the commit tarball from codeload. So a 40-hex commit passes as a git ref or as a codeload or archive tarball, and so does a registry tarball with an exact version."
         },
         {
           "onde": "cabecalho",
-          "linha": 1242,
+          "linha": 1246,
           "texto": "Workflows, MCP launches, package.json scripts and agent instruction files are judged, because each runs a command no person retypes; an agent executes what its instructions tell it to. Prose is not: rebar's README carries 5 command lines that run rebar unpinned for the people who read it (measured on 2026-09-13). No allowlist entry, because an entry would pin the text and the text keeps running whatever the branch holds next."
         }
       ],
@@ -3865,7 +3895,7 @@
       "decisao": "Content lives in `conteudo/*.json`, schema-validated — not inside `src/` nor `app/`.",
       "prova": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 1899,
+        "linha": 1946,
         "trecho": "RE_CONTEUDO_JSON"
       },
       "porque": null,
@@ -3876,7 +3906,7 @@
       "decisao": "Phone, CNPJ and address are validated CONTENT. They are not code and they are NOT environment variables: with an env var the build passes, the deploy ships and `wa.me` generates a link with no recipient.",
       "prova": {
         "arquivo": "tooling/rebar-check/index.mjs",
-        "linha": 3411,
+        "linha": 3459,
         "trecho": "id: 'phone'"
       },
       "porque": null,

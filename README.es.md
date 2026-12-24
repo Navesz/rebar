@@ -19,10 +19,10 @@
 
 ![rebar-check corriendo sobre el propio repositorio de rebar](docs/assets/rebar-scoreboard.svg)
 
-Esa es la salida real, dibujada de la ejecución por `node tooling/scoreboard.mjs` — y el paso
-`scoreboard` de la compuerta falla cuando la imagen deja de coincidir con lo que imprime `npx`.
-Son tres estados, y el tercero es lo que impide que el marcador mienta: una regla que
-no aplica imprime `–` **con el motivo** y sale del denominador, en vez de contar como
+Esa es la salida real de `--all`, dibujada de los bytes que imprimió el programa por
+`node tooling/scoreboard.mjs`, y el paso `scoreboard` de la compuerta falla cuando los dos dejan
+de coincidir. Sin `--all` sale lo que falló, dónde está, por qué importa y qué hacer, y una
+línea con el veredicto. Una regla que no aplica lo dice **con el motivo**, y nunca cuenta como
 una aprobación que no se ganó.
 
 ```bash
@@ -41,10 +41,16 @@ En CI es un solo paso, y el job cae por el mismo código de salida que imprime l
 - uses: Navesz/rebar@<commit>   # la regla `unpinned-remote-exec` de abajo reprueba al que no fija
   with:
     ruler: both                 # check · security · both
+    sarif-file: rebar.sarif     # opcional: para github/codeql-action/upload-sarif
 ```
+
+Dentro de un workflow, los hallazgos también aparecen en las líneas del pull request. Para otro
+programa están `--json=v2` y `--format=sarif`; `--json` conserva la forma que tenía, en portugués.
 
 **Alfa, un solo mantenedor.** La contribución más útil es un falso positivo —
 [reporta uno](https://github.com/Navesz/rebar/issues/new?template=false-positive.yml) con la salida exacta.
+Los que conocemos están contados, regla por regla, en 20 repositorios públicos, en
+[tooling/corpus](tooling/corpus/README.md).
 
 ---
 
@@ -82,17 +88,26 @@ ser más confiable que la regla que reemplaza.**
 ## Tres estados, y el tercero es el que impide que el marcador mienta
 
 ```
-rebar-check · prumo
-  ✓ editorconfig       tiene .editorconfig
-  ✗ dependabot         actualización de dependencias automatizada  sin dependabot ni renovate
-  ✓ ci                 tiene CI
-  ✓ ci-gates           el CI alcanza la verificación que el repositorio declara
-  – typecheck          tiene script de typecheck  no tiene TypeScript
-  11 de 13  ·  1 no aplica
+rebar-check · ky
+
+✗ dependabot      nothing updates the dependencies
+  package.json:56:2  15 declared here, and no dependabot or renovate file
+  why  A dependency with a known hole stays until somebody remembers it.
+  fix  Add .github/dependabot.yml with the npm ecosystem, or a renovate.json.
+
+⚠ production-url  5 production addresses in the code
+  source/core/constants.ts:134:24     https://backup-api.com
+  source/types/options.ts:473:14      https://sindresorhus.com
+  test-d/network-error-cause.ts:4:29  https://example.com
+  …
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ FAIL  1 failed · 1 to look at · 11 passed · 10 do not apply             exit 1
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-_Salida de ejemplo contra `prumo`, medida el 30/08/2026. Ilustra el formato; no es el marcador
-de este árbol._
+_`sindresorhus/ky` en el commit `1feef4d`, medido el 24/12/2026 y cortado en el `…`. Muestra el
+formato; no es el resultado de este árbol._
 
 **"No aplica" sale del denominador.** Antes de que ese estado existiera, una carpeta vacía con
 un `.git/` vacío sacaba 8 de 14 — empatando con el propio rebar y superando al repositorio más
@@ -134,7 +149,7 @@ apagar la salida entera.
 
 ### Toda regla nace con dos casos
 
-Son <!--n proofs.casos-->90<!--/n--> casos, un par por regla, y las <!--n rules.total-->23<!--/n--> reglas están cubiertas:
+Son <!--n proofs.casos-->94<!--/n--> casos, un par por regla, y las <!--n rules.total-->23<!--/n--> reglas están cubiertas:
 
 ```bash
 npm run prove
@@ -215,16 +230,19 @@ sea avisada antes de escribir, y no después.
 El artefacto es **derivado, nunca duplicado**: `npm run verify` lo regenera en memoria y falla
 si el disco diverge. Es imposible cambiar una regla y olvidar el MCP.
 
-Lleva <!--n mcp.artefato.regras-->40<!--/n--> reglas de dos módulos, <!--n mcp.artefato.passos-->32<!--/n--> pasos de compuerta y <!--n mcp.artefato.provas-->219<!--/n--> pruebas, expuestos en <!--n mcp.ferramentas-->5<!--/n--> herramientas.
+Lleva <!--n mcp.artefato.regras-->40<!--/n--> reglas de dos módulos, <!--n mcp.artefato.passos-->32<!--/n--> pasos de compuerta y <!--n mcp.artefato.provas-->224<!--/n--> pruebas, expuestos en <!--n mcp.ferramentas-->5<!--/n--> herramientas.
 
 ## Mapa del repositorio
 
 | Ruta | Qué |
 |---|---|
-| `tooling/rebar-check/` | la regla de formato y sus <!--n proofs.casos-->90<!--/n--> casos de prueba |
+| `tooling/rebar-check/` | la regla de formato y sus <!--n proofs.casos-->94<!--/n--> casos de prueba |
 | `tooling/security/` | la regla de seguridad |
 | `tooling/verify/` | el ejecutor de la compuerta y las pruebas por mutación de sus pasos |
-| `tooling/secret/` | el escáner de secretos, y las <!--n secret.provas-->44<!--/n--> pruebas de detección |
+| `tooling/report/` | cómo se ve un hallazgo: terminal, SARIF, anotación de GitHub, JSON |
+| `tooling/corpus/` | 20 repositorios públicos y el veredicto que cada regla debe dar en ellos |
+| `tooling/package/` | arma el paquete de npm a partir de un commit |
+| `tooling/secret/` | el escáner de secretos, y las <!--n secret.provas-->50<!--/n--> pruebas de detección |
 | `new/` | el generador: plantillas, compuerta, y las pruebas del mapa de archivos |
 | `mcp/` | el artefacto generado y el servidor que lo sirve |
 | `docs/PLANO.md` | el manuscrito único: taxonomía, decisiones y la revisión adversarial |

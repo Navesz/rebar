@@ -19,11 +19,11 @@
 
 ![rebar-check rodando no próprio repositório do rebar](docs/assets/rebar-scoreboard.svg)
 
-Essa é a saída real, desenhada da execução por `node tooling/scoreboard.mjs` — e o passo
-`scoreboard` do portão falha quando a imagem deixa de bater com o que o `npx` imprime.
-São três estados, e o terceiro é o que impede o placar de mentir: regra que não se
-aplica imprime `–` **com o motivo** e sai do denominador, em vez de contar como
-aprovação que ela não conquistou.
+Essa é a saída real do `--all`, desenhada dos bytes que o programa imprimiu por
+`node tooling/scoreboard.mjs`, e o passo `scoreboard` do portão falha quando os dois deixam de
+bater. Sem o `--all` sai o que reprovou, onde está, por que importa e o que fazer, e uma linha
+com o veredito. Regra que não se aplica diz isso **com o motivo**, e nunca conta como
+aprovação que não conquistou.
 
 ```bash
 npx github:Navesz/rebar .                     # auditar o que já existe
@@ -41,10 +41,16 @@ No CI é um passo só, e o job cai pelo mesmo exit code que o terminal imprime:
 - uses: Navesz/rebar@<commit>   # a regra `unpinned-remote-exec` aqui embaixo reprova quem não fixa
   with:
     ruler: both                 # check · security · both
+    sarif-file: rebar.sarif     # opcional: para o github/codeql-action/upload-sarif
 ```
+
+Dentro de um workflow, os achados também aparecem nas linhas do pull request. Para outro
+programa há `--json=v2` e `--format=sarif`; o `--json` mantém a forma que tinha, em português.
 
 **Alfa, um mantenedor.** A contribuição mais útil é um falso positivo —
 [relate um](https://github.com/Navesz/rebar/issues/new?template=false-positive.yml) com a saída exata.
+Os que conhecemos estão contados, regra por regra, em 20 repositórios públicos, em
+[tooling/corpus](tooling/corpus/README.md).
 
 ---
 
@@ -82,17 +88,26 @@ ser mais confiável do que a regra que substitui.**
 ## Três estados, e o terceiro é o que impede o placar de mentir
 
 ```
-rebar-check · prumo
-  ✓ editorconfig       tem .editorconfig
-  ✗ dependabot         atualização de dependência automatizada  sem dependabot nem renovate
-  ✓ ci                 tem CI
-  ✓ ci-gates           o CI alcança a verificação que o repositório tem
-  – typecheck          tem script de typecheck  não tem TypeScript
-  11 de 13  ·  1 não se aplica
+rebar-check · ky
+
+✗ dependabot      nothing updates the dependencies
+  package.json:56:2  15 declared here, and no dependabot or renovate file
+  why  A dependency with a known hole stays until somebody remembers it.
+  fix  Add .github/dependabot.yml with the npm ecosystem, or a renovate.json.
+
+⚠ production-url  5 production addresses in the code
+  source/core/constants.ts:134:24     https://backup-api.com
+  source/types/options.ts:473:14      https://sindresorhus.com
+  test-d/network-error-cause.ts:4:29  https://example.com
+  …
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ FAIL  1 failed · 1 to look at · 11 passed · 10 do not apply             exit 1
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-_Recorte de uma saída real contra o `prumo`, medida em 30/08/2026 — é ilustração do formato,
-não placar desta árvore._
+_`sindresorhus/ky` no commit `1feef4d`, medido em 24/12/2026 e cortado no `…`. Mostra o formato;
+não é o resultado desta árvore._
 
 **"Não se aplica" sai do denominador.** Antes de existir, uma pasta vazia com um `.git/` vazio
 tirava 8 de 14 — empatava com o próprio rebar e tirava o dobro do repositório mais rigoroso da
@@ -134,7 +149,7 @@ saída inteira.
 
 ### Toda regra nasce com dois casos
 
-São <!--n proofs.casos-->90<!--/n--> casos, um par por regra, e as <!--n rules.total-->23<!--/n--> regras estão cobertas:
+São <!--n proofs.casos-->94<!--/n--> casos, um par por regra, e as <!--n rules.total-->23<!--/n--> regras estão cobertas:
 
 ```bash
 npm run prove
@@ -213,16 +228,19 @@ avisada antes de escrever, e não depois.
 O artefato é **derivado, nunca duplicado**: o `npm run verify` o regenera em memória e reprova
 se o disco divergir. É impossível mudar uma regra e esquecer o MCP.
 
-Ele carrega <!--n mcp.artefato.regras-->40<!--/n--> regras de dois módulos, <!--n mcp.artefato.passos-->32<!--/n--> passos de portão e <!--n mcp.artefato.provas-->219<!--/n--> provas, expostos em <!--n mcp.ferramentas-->5<!--/n--> ferramentas.
+Ele carrega <!--n mcp.artefato.regras-->40<!--/n--> regras de dois módulos, <!--n mcp.artefato.passos-->32<!--/n--> passos de portão e <!--n mcp.artefato.provas-->224<!--/n--> provas, expostos em <!--n mcp.ferramentas-->5<!--/n--> ferramentas.
 
 ## Mapa do repositório
 
 | Caminho | O quê |
 |---|---|
-| `tooling/rebar-check/` | a régua de formato e seus <!--n proofs.casos-->90<!--/n--> casos de prova |
+| `tooling/rebar-check/` | a régua de formato e seus <!--n proofs.casos-->94<!--/n--> casos de prova |
 | `tooling/security/` | a régua de segurança |
 | `tooling/verify/` | o executor do portão e as provas por mutação dos passos |
-| `tooling/secret/` | o varredor de segredo, e as <!--n secret.provas-->44<!--/n--> provas de detecção |
+| `tooling/report/` | como um achado aparece: terminal, SARIF, anotação do GitHub, JSON |
+| `tooling/corpus/` | 20 repositórios públicos e o veredito que cada regra deve dar neles |
+| `tooling/package/` | monta o pacote do npm a partir de um commit |
+| `tooling/secret/` | o varredor de segredo, e as <!--n secret.provas-->50<!--/n--> provas de detecção |
 | `new/` | o gerador: moldes, portão, e as provas do mapa de arquivos |
 | `mcp/` | o artefato gerado e o servidor que o serve |
 | `docs/PLANO.md` | o manuscrito único: taxonomia, decisões e a revisão adversarial |

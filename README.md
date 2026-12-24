@@ -19,11 +19,11 @@
 
 ![rebar-check running on the rebar repository itself](docs/assets/rebar-scoreboard.svg)
 
-That is the real output, drawn from the run by `node tooling/scoreboard.mjs` — and the
-`scoreboard` step of the gate fails when the image stops matching what `npx` prints.
-Three states, and the third is what stops the score from lying: a rule that does not
-apply prints `–` **with the reason** and leaves the denominator, instead of counting
-as a pass it never earned.
+That is the real output of `--all`, drawn from the bytes the program printed by
+`node tooling/scoreboard.mjs`, and the `scoreboard` step of the gate fails when the two stop
+matching. Without `--all` you get what failed, where it is, why it matters and what to do,
+and one line with the verdict. A rule that does not apply says so **with the reason**, and
+never counts as a pass it did not earn.
 
 ```bash
 npx github:Navesz/rebar .                     # audit what already exists
@@ -40,10 +40,16 @@ In CI it is one step, and the job fails on the same exit code the terminal print
 - uses: Navesz/rebar@<commit>   # the `unpinned-remote-exec` rule below fails an unpinned one
   with:
     ruler: both                 # check · security · both
+    sarif-file: rebar.sarif     # optional: for github/codeql-action/upload-sarif
 ```
+
+Inside a workflow the findings also land on the lines of the pull request. For another program
+there are `--json=v2` and `--format=sarif`; `--json` keeps the shape it had, in Portuguese.
 
 **Alpha, one maintainer.** The most useful contribution is a false positive —
 [report one](https://github.com/Navesz/rebar/issues/new?template=false-positive.yml) with the exact output.
+The ones we know are counted, rule by rule, over 20 public repositories in
+[tooling/corpus](tooling/corpus/README.md).
 
 ---
 
@@ -80,17 +86,26 @@ more reliable than the rule it replaces.**
 ## Three states, and the third is the one that stops the score from lying
 
 ```
-rebar-check · prumo
-  ✓ editorconfig       has .editorconfig
-  ✗ dependabot         automated dependency updates  no dependabot, no renovate
-  ✓ ci                 has CI
-  ✓ ci-gates           CI reaches the verification the repository declares
-  – typecheck          has a typecheck script  no TypeScript here
-  11 of 13  ·  1 not applicable
+rebar-check · ky
+
+✗ dependabot      nothing updates the dependencies
+  package.json:56:2  15 declared here, and no dependabot or renovate file
+  why  A dependency with a known hole stays until somebody remembers it.
+  fix  Add .github/dependabot.yml with the npm ecosystem, or a renovate.json.
+
+⚠ production-url  5 production addresses in the code
+  source/core/constants.ts:134:24     https://backup-api.com
+  source/types/options.ts:473:14      https://sindresorhus.com
+  test-d/network-error-cause.ts:4:29  https://example.com
+  …
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ FAIL  1 failed · 1 to look at · 11 passed · 10 do not apply             exit 1
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-_Sample output against `prumo`, measured on 2026-08-30. It illustrates the format; it is not
-this tree's score._
+_`sindresorhus/ky` at `1feef4d`, measured on 2026-12-24 and cut at the `…`. It shows the format;
+it is not this tree's result._
 
 **"Not applicable" leaves the denominator.** Before that state existed, an empty folder with
 an empty `.git/` scored 8 of 14 — tying with rebar itself and beating the strictest
@@ -132,7 +147,7 @@ output off.
 
 ### Every rule is born with two cases
 
-There are <!--n proofs.casos-->90<!--/n--> cases, one pair per rule, and all <!--n rules.total-->23<!--/n--> rules are covered:
+There are <!--n proofs.casos-->94<!--/n--> cases, one pair per rule, and all <!--n rules.total-->23<!--/n--> rules are covered:
 
 ```bash
 npm run prove
@@ -212,16 +227,19 @@ it is told before it writes, not after.
 The artifact is **derived, never duplicated**: `npm run verify` regenerates it in memory and
 fails if the disk diverges. It is impossible to change a rule and forget the MCP.
 
-It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->32<!--/n--> gate steps and <!--n mcp.artefato.provas-->219<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
+It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->32<!--/n--> gate steps and <!--n mcp.artefato.provas-->224<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
 
 ## Repository map
 
 | Path | What |
 |---|---|
-| `tooling/rebar-check/` | the format ruler and its <!--n proofs.casos-->90<!--/n--> proof cases |
+| `tooling/rebar-check/` | the format ruler and its <!--n proofs.casos-->94<!--/n--> proof cases |
 | `tooling/security/` | the security ruler |
 | `tooling/verify/` | the gate runner and the mutation proofs of its steps |
-| `tooling/secret/` | the secret scanner, and the <!--n secret.provas-->44<!--/n--> detection proofs |
+| `tooling/report/` | what a finding looks like: terminal, SARIF, GitHub annotations, JSON |
+| `tooling/corpus/` | 20 public repositories and the verdict every rule should give on them |
+| `tooling/package/` | builds the npm package from a commit |
+| `tooling/secret/` | the secret scanner, and the <!--n secret.provas-->50<!--/n--> detection proofs |
 | `action.yml` | the rulers as a GitHub Action step |
 | `new/` | the generator: templates, gate, and the file-map proofs |
 | `mcp/` | the generated artifact and the server that serves it |

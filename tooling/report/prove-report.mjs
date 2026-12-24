@@ -23,6 +23,7 @@ import { lerArgumentos, COMUNS } from './opcoes.mjs'
 import { uriDe } from './sarif.mjs'
 import { desenharTerminal, lerAnsi } from './svg.mjs'
 import { desenhar, larguraDaSaida, querCor } from './terminal.mjs'
+import { PALAVRAS_DA_CASA } from './proofs/portugues.mjs'
 import { validar } from './proofs/validar-esquema.mjs'
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
@@ -90,15 +91,13 @@ describe('what a rule says to a person', () => {
   })
 
   test('none of it is in Portuguese', () => {
-    // Words of the vocabulary this code is written in, which is where a leak comes from.
-    const PT =
-      /[ãõçáéíóúâêô]|\b(?:nao|para|chave|credencial|senha|regra|motivo|arquivo|servidor|ponteiro|cabecalho|conexao|linha|repositorio|autorizacao|vocativo)\b/i
+    const PORTUGUES = new RegExp(`[ãõçáéíóúâêô]|${PALAVRAS_DA_CASA.source}`, 'i')
     for (const x of TODAS)
       for (const s of frasesDe(x)) {
         // `conteudo/` is the folder the rule looks for, not a word of the sentence.
-        assert.doesNotMatch(s.replaceAll('conteudo/', ''), PT, x.id)
+        assert.doesNotMatch(s.replaceAll('conteudo/', ''), PORTUGUES, x.id)
       }
-    for (const s of Object.values(ESPECIES)) assert.doesNotMatch(s, PT)
+    for (const s of Object.values(ESPECIES)) assert.doesNotMatch(s, PORTUGUES)
   })
 
   test('every kind of secret the scanner knows has a name in the report', () => {
