@@ -10,7 +10,7 @@
 [![verificar](https://github.com/Navesz/rebar/actions/workflows/verificar.yml/badge.svg)](https://github.com/Navesz/rebar/actions/workflows/verificar.yml)
 [![License](https://img.shields.io/github/license/Navesz/rebar)](LICENSE)
 [![Rules](https://img.shields.io/badge/rules-40-blue)](#what-it-checks)
-[![Gate](https://img.shields.io/badge/gate-28%20steps-blue)](#the-gate)
+[![Gate](https://img.shields.io/badge/gate-29%20steps-blue)](#the-gate)
 [![Status](https://img.shields.io/badge/status-alpha-orange)](ESTADO.md)
 
 [Leia em português](README.pt-BR.md) · [Léelo en español](README.es.md) ·
@@ -113,13 +113,17 @@ There are <!--n rules.total-->23<!--/n--> rules in two classes. The security rul
 <!--n rules.security-->17<!--/n--> more ([the three rulers](#the-three-rulers)), which is why the badge says
 <!--n rules.all-->40<!--/n-->.
 
-**<!--n rules.deterministicas-->18<!--/n--> deterministic** drive the exit code:
+**<!--n rules.deterministicas-->17<!--/n--> deterministic** drive the exit code:
 
-They are: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `notice` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
+They are: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
 
-**<!--n rules.heuristicas-->5<!--/n--> heuristic** only report, and the split is measured, not aesthetic:
+Most of them read JavaScript and TypeScript projects, and say "not applicable" on another
+language instead of passing. `ai-coauthorship` and `git-identity` are policies of this house:
+they judge only a repository that adopted them, by tracking a `.rebar-coauthors`.
 
-They are: <!--n rules.lista-heuristicas-->`content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
+**<!--n rules.heuristicas-->6<!--/n--> heuristic** only report, and the split is measured, not aesthetic:
+
+They are: <!--n rules.lista-heuristicas-->`notice` · `content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
 
 A naive literal-color rule, measured on a real repository, produced **7 hits and zero true
 positives** — five of them were comments documenting the rule itself. A wrong automatic rule
@@ -128,7 +132,7 @@ output off.
 
 ### Every rule is born with two cases
 
-There are <!--n proofs.casos-->82<!--/n--> cases, one pair per rule, and all <!--n rules.total-->23<!--/n--> rules are covered:
+There are <!--n proofs.casos-->90<!--/n--> cases, one pair per rule, and all <!--n rules.total-->23<!--/n--> rules are covered:
 
 ```bash
 npm run prove
@@ -176,9 +180,9 @@ The checker is one layer, not the only one.
 | **N4s** | ruleset with a required check | **the server** |
 
 `npm run verify` **is not a new layer**: it is the sequence CI runs and that you run before
-it, today with <!--n verify.passos-->28<!--/n--> steps.
+it, today with <!--n verify.passos-->29<!--/n--> steps.
 
-In order: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
+In order: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
 
 N4s exists because everything below it lives in a file the agent edits: it deletes the
 workflow, it removes `core.hooksPath` without leaving a diff. Only the ruleset resists — and
@@ -208,16 +212,16 @@ it is told before it writes, not after.
 The artifact is **derived, never duplicated**: `npm run verify` regenerates it in memory and
 fails if the disk diverges. It is impossible to change a rule and forget the MCP.
 
-It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->28<!--/n--> gate steps and <!--n mcp.artefato.provas-->203<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
+It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->29<!--/n--> gate steps and <!--n mcp.artefato.provas-->219<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
 
 ## Repository map
 
 | Path | What |
 |---|---|
-| `tooling/rebar-check/` | the format ruler and its <!--n proofs.casos-->82<!--/n--> proof cases |
+| `tooling/rebar-check/` | the format ruler and its <!--n proofs.casos-->90<!--/n--> proof cases |
 | `tooling/security/` | the security ruler |
 | `tooling/verify/` | the gate runner and the mutation proofs of its steps |
-| `tooling/secret/` | the secret scanner, and the <!--n secret.provas-->31<!--/n--> detection proofs |
+| `tooling/secret/` | the secret scanner, and the <!--n secret.provas-->43<!--/n--> detection proofs |
 | `action.yml` | the rulers as a GitHub Action step |
 | `new/` | the generator: templates, gate, and the file-map proofs |
 | `mcp/` | the generated artifact and the server that serves it |

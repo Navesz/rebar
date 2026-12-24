@@ -1,0 +1,4 @@
+{
+  "rule": "typecheck",
+  "why": "The type check can live in the workflow and in no script at all: `- run: npx tsc --noEmit` is a check the CI calls on its own, which is the whole of what the rule asks. The same argument `formatter__check-only-in-ci` makes for the formatter. The fail side runs the same compiler in a mode that ends nothing and checks nothing a merge would wait for: `tsc --init` writes a config file. Whoever stops reading the workflow turns the pass side red; whoever counts any mention of the compiler turns the fail side green."
+}

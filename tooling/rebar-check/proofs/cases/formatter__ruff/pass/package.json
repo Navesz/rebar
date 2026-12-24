@@ -1,0 +1,8 @@
+{
+  "name": "prova-formatter-ruff",
+  "private": true,
+  "scripts": {
+    "start": "node servidor.mjs"
+  },
+  "devDependencies": {}
+}

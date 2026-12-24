@@ -1,0 +1,10 @@
+{
+  "name": "web",
+  "private": true,
+  "scripts": {
+    "hooks": "cd .. && husky install web/.husky"
+  },
+  "devDependencies": {
+    "husky": "^8.0.3"
+  }
+}

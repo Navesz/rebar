@@ -922,6 +922,7 @@ const RUNTIME_DO_REBAR_SECURITY = [
   'tooling/security/injection/emoji-17.mjs',
   'tooling/security/injection/control.mjs',
   'tooling/security/injection/agent-config.mjs',
+  'tooling/security/injection/comando-remoto.mjs',
   'tooling/security/injection/mcp-launch.mjs',
   'tooling/security/injection/opcoes-npm.mjs',
   'tooling/security/injection/bypass.mjs',
@@ -957,6 +958,7 @@ const PROVAS_DE_INJECAO = [
   'tooling/security/injection/prove-markdown-oculto.mjs',
   'tooling/security/injection/prove-proveniencia.mjs',
   'tooling/security/injection/prove-escritas.mjs',
+  'tooling/security/injection/prove-comando-remoto.mjs',
   'tooling/security/injection/prove-exec-indireto.mjs',
   'tooling/security/injection/prove-mcp-integrity.mjs',
   'tooling/security/injection/prove-unpinned-exec.mjs',
@@ -1202,12 +1204,10 @@ export default [
     exige: ['tooling/secret/scan-secret.mjs'],
     dica: 'A secret is not fixed with a new commit — the credential has to be rotated.',
     extrair: /^\s*(erro|error|✗|✘)/i,
-    // HOLE 4, third house. Outside `--staged` the scan exits 0 even when it
-    // skipped a file — truncated or unreadable is routine for whoever edits, not
-    // a failure. But "I scanned everything" and "I did not read these N" are
-    // different claims, and without this line the second was printed for nobody:
-    // the runner discards the stdout of a step that passes. The scanner marks
-    // those lines with ⚠.
+    // HOLE 4, third house. The runner discards the stdout of a step that passes,
+    // so a warning of the scanner was printed for nobody. A file it could not read
+    // whole is exit 1 since issue #47; what a passing run still says with ⚠ is
+    // which stand-in values it saw and did not charge.
     avisar: /^\s*⚠/,
     tempoLimite: 3 * MINUTO,
   },
@@ -1226,8 +1226,9 @@ export default [
     exige: [
       'tooling/secret/prove-scan.mjs',
       'tooling/secret/scan-secret.mjs',
-      'tooling/security/texto-seguro.mjs',
       'tooling/rebar-check/index.mjs',
+      // One test asks the hardcoded-secret rule what it says of an incomplete scan.
+      ...RUNTIME_DO_REBAR_SECURITY,
     ],
     dica: 'The secret scanner stopped finding what it used to find. If the complaint is about encoding, it is `decodificar()` -- the UTF-16 BOM goes back to being NUL and the token comes out one character per line. About an escape, it is ALCANCE_DA_MARCA and the marker loop in varrerLinha(); about a caso.json, raizesDeProvaValidas(); about an invisible code point, projetar().',
     extrair: /^\s*(✖|not ok|AssertionError)/i,
@@ -1278,6 +1279,20 @@ export default [
     comando: node('--test', 'tooling/rebar-check/prove-strip.mjs'),
     exige: ['tooling/rebar-check/prove-strip.mjs'],
     dica: 'The comment stripper changed behavior. If it started ERASING more, six rules went blind and will not complain -- a false negative does not show up. If it started erasing less, it shows up as a false positive in the rules.',
+    extrair: /^\s*(✖|not ok|AssertionError)/i,
+  },
+  {
+    // The first thing a stranger types is `--help`, and it was exit 2 in both
+    // rulers. Everything else in this gate runs the programs over a repository.
+    nome: 'cli',
+    comando: node('--test', 'tooling/rebar-check/prove-cli.mjs'),
+    exige: [
+      'tooling/rebar-check/prove-cli.mjs',
+      'tooling/rebar-check/index.mjs',
+      'new/index.mjs',
+      ...RUNTIME_DO_REBAR_SECURITY,
+    ],
+    dica: 'A program of rebar stopped answering --help, --version or --list-rules, or takes an option its help does not name.',
     extrair: /^\s*(✖|not ok|AssertionError)/i,
   },
   {
@@ -1570,7 +1585,9 @@ export default [
     // took 105.0 s on 2026-09-13 on this machine while four other worktrees ran
     // their own gates on it (35% of the limit). ai-workflow-untrusted-input
     // brought prove-workflow.mjs, 15 in all; mcp-integrity and unpinned-remote-exec
-    // brought prove-mcp-integrity.mjs and prove-unpinned-exec.mjs, 17 in all.
+    // brought prove-mcp-integrity.mjs and prove-unpinned-exec.mjs, 17 in all; the
+    // command reader of agent-config-exec brought prove-comando-remoto.mjs, which
+    // starts no process.
     nome: 'security-injection',
     comando: node('--test', `--test-concurrency=${PROVAS_DE_INJECAO.length}`, ...PROVAS_DE_INJECAO),
     // `exige` lists what the step loads: every proof file, the checker they

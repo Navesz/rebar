@@ -10,7 +10,7 @@
 [![verificar](https://github.com/Navesz/rebar/actions/workflows/verificar.yml/badge.svg)](https://github.com/Navesz/rebar/actions/workflows/verificar.yml)
 [![Licença](https://img.shields.io/github/license/Navesz/rebar)](LICENSE)
 [![Regras](https://img.shields.io/badge/regras-40-blue)](#o-que-ele-checa)
-[![Portão](https://img.shields.io/badge/port%C3%A3o-28%20passos-blue)](#o-portão)
+[![Portão](https://img.shields.io/badge/port%C3%A3o-29%20passos-blue)](#o-portão)
 [![Estado](https://img.shields.io/badge/estado-alfa-orange)](ESTADO.md)
 
 [Read in English](README.md) · [Léelo en español](README.es.md) ·
@@ -115,13 +115,17 @@ São <!--n rules.total-->23<!--/n--> regras em duas classes. A régua de seguran
 <!--n rules.security-->17<!--/n--> ([as três réguas](#as-três-réguas)), e é por isso que o selo diz
 <!--n rules.all-->40<!--/n-->.
 
-**<!--n rules.deterministicas-->18<!--/n--> determinísticas** derrubam o exit code:
+**<!--n rules.deterministicas-->17<!--/n--> determinísticas** derrubam o exit code:
 
-São elas: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `notice` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
+São elas: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
 
-**<!--n rules.heuristicas-->5<!--/n--> heurísticas** só informam, e a separação é medida, não estética:
+A maior parte lê projetos JavaScript e TypeScript, e em outra linguagem diz "não se aplica" em
+vez de aprovar. `ai-coauthorship` e `git-identity` são políticas desta casa: só julgam o
+repositório que as adotou, com um `.rebar-coauthors` rastreado.
 
-São elas: <!--n rules.lista-heuristicas-->`content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
+**<!--n rules.heuristicas-->6<!--/n--> heurísticas** só informam, e a separação é medida, não estética:
+
+São elas: <!--n rules.lista-heuristicas-->`notice` · `content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
 
 A regra ingênua de cor literal, medida num repositório real, deu **7 ocorrências e zero
 verdadeiros positivos** — cinco eram comentários documentando a própria regra. Regra
@@ -130,7 +134,7 @@ saída inteira.
 
 ### Toda regra nasce com dois casos
 
-São <!--n proofs.casos-->82<!--/n--> casos, um par por regra, e as <!--n rules.total-->23<!--/n--> regras estão cobertas:
+São <!--n proofs.casos-->90<!--/n--> casos, um par por regra, e as <!--n rules.total-->23<!--/n--> regras estão cobertas:
 
 ```bash
 npm run prove
@@ -178,9 +182,9 @@ O checker é uma das camadas, não a única.
 | **N4s** | ruleset com check obrigatório | **o servidor** |
 
 `npm run verify` **não é uma camada nova**: é a sequência que o N4 executa e que você roda
-antes dele, hoje com <!--n verify.passos-->28<!--/n--> passos.
+antes dele, hoje com <!--n verify.passos-->29<!--/n--> passos.
 
-Na ordem: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
+Na ordem: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
 
 O N4s existe porque tudo abaixo dele mora em arquivo que o agente edita: o workflow ele apaga,
 o `core.hooksPath` ele remove sem deixar diff. Só o ruleset resiste — e aqui ele está com
@@ -209,16 +213,16 @@ avisada antes de escrever, e não depois.
 O artefato é **derivado, nunca duplicado**: o `npm run verify` o regenera em memória e reprova
 se o disco divergir. É impossível mudar uma regra e esquecer o MCP.
 
-Ele carrega <!--n mcp.artefato.regras-->40<!--/n--> regras de dois módulos, <!--n mcp.artefato.passos-->28<!--/n--> passos de portão e <!--n mcp.artefato.provas-->203<!--/n--> provas, expostos em <!--n mcp.ferramentas-->5<!--/n--> ferramentas.
+Ele carrega <!--n mcp.artefato.regras-->40<!--/n--> regras de dois módulos, <!--n mcp.artefato.passos-->29<!--/n--> passos de portão e <!--n mcp.artefato.provas-->219<!--/n--> provas, expostos em <!--n mcp.ferramentas-->5<!--/n--> ferramentas.
 
 ## Mapa do repositório
 
 | Caminho | O quê |
 |---|---|
-| `tooling/rebar-check/` | a régua de formato e seus <!--n proofs.casos-->82<!--/n--> casos de prova |
+| `tooling/rebar-check/` | a régua de formato e seus <!--n proofs.casos-->90<!--/n--> casos de prova |
 | `tooling/security/` | a régua de segurança |
 | `tooling/verify/` | o executor do portão e as provas por mutação dos passos |
-| `tooling/secret/` | o varredor de segredo, e as <!--n secret.provas-->31<!--/n--> provas de detecção |
+| `tooling/secret/` | o varredor de segredo, e as <!--n secret.provas-->43<!--/n--> provas de detecção |
 | `new/` | o gerador: moldes, portão, e as provas do mapa de arquivos |
 | `mcp/` | o artefato gerado e o servidor que o serve |
 | `docs/PLANO.md` | o manuscrito único: taxonomia, decisões e a revisão adversarial |

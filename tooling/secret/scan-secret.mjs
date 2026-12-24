@@ -17,9 +17,8 @@
 //   1. INDEX AGAINST DISK. `--staged` took the NAMES from the index and read the
 //      CONTENT from the disk. It read one file and committed another. It is not
 //      only an attack: it happens on its own every time someone edits the file
-//      after `git add`. Now, under `--staged`, the content comes from the INDEX
-//      BLOB. The disk is only read in normal mode, where index and disk have no
-//      reason to diverge.
+//      after `git add`. Now the content comes from the INDEX BLOB; hole 11 took
+//      tracked mode there too.
 //
 //   2. THE PLACEHOLDER TURNED OFF THE WHOLE LINE. Measured: 8 of 9 REAL
 //      credentials passed. The worst case was `{ host: "localhost", token:
@@ -99,6 +98,21 @@
 //      what a hook can promise: rebar's own proofs defeat this scanner with a
 //      prefix and a remainder joined by `+`.
 // ─────────────────────────────────────────────────────────────────────────────
+// REOPENED BY ISSUE #47, on 2026-09-24:
+//
+//  11. A PASS OVER A FILE READ IN PART. In tracked mode, the one a ruler runs in
+//      CI, a file above 8 MiB was scanned in its first 8 MiB, an unreadable one
+//      not at all, and the run still ended in exit 0 with a note. Measured on 28
+//      public repositories: 7 had such a file and 2 passed, one of them with
+//      more than half of an 18 MB PDF never read. The ceiling exists for the 5 s
+//      of the hook and nothing else, so now it holds only under `--staged`:
+//      tracked mode reads every blob whole, FROM THE INDEX, and a blob it cannot
+//      read whole is exit 1 with nothing found, never a pass. The disk is read
+//      too, for the files where it differs from the index, so a credential typed
+//      and not yet staged is still found. A submodule (a gitlink, mode 160000)
+//      is another repository's content and not a gap in this one: it is skipped
+//      without being counted, and it no longer blocks the commit that bumps it.
+// ─────────────────────────────────────────────────────────────────────────────
 //
 // Usage:
 //   node scan-secret.mjs              everything Git tracks
@@ -112,7 +126,7 @@
 // justification is exactly the workaround this tool exists to prevent.
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const args = process.argv.slice(2)
@@ -130,7 +144,16 @@ const comoJson = args.includes('--json')
 // longer DISCARDS anything: above the ceiling the file is scanned up to the
 // ceiling and the truncation is printed. No file leaves the scan without leaving
 // a line behind.
+//
+// IT IS A HOOK BUDGET AND IT HOLDS ONLY UNDER `--staged` (HOLE 11). Tracked mode
+// has nobody waiting for a commit, and there a verdict over 8 MiB of a file is
+// not a verdict over the file.
 const LIMITE_BYTES = 8 * 1024 * 1024
+
+// How much of a large file is decoded at a time. A 93 MB video decoded whole is a
+// string of 93 million UTF-16 units plus a copy with the control characters
+// swapped; 4 MiB at a time keeps the peak at the blob plus one piece.
+const PEDACO = 4 * 1024 * 1024
 
 // A long line was also a silent exit (`if (linha.length > 2000) continue`). The
 // ceiling existed out of fear of backtracking; the right answer is to slice, not
@@ -384,6 +407,147 @@ function valorDoVao(trecho) {
 }
 
 /**
+ * HOLE 14 — A VALUE THAT SAYS IT IS NOT A CREDENTIAL, in five shapes no exemption
+ * above could read. Measured on 2026-12-24 on three public repositories: 87
+ * findings, and the 10 of `sindresorhus/ky` and `simonw/llm` were all false. The
+ * output told each of them to ROTATE a credential nobody has.
+ *
+ * Every test below reads the MATCHED VALUE and nothing else of the line, for the
+ * reason HOLE 2 gives. The first four release the value wherever it is; the
+ * fifth, `valorSeDeclara`, only lowers it to a printed warning, and only where
+ * examples live.
+ *
+ * FIRST: a vendor prefix whose body is one repeated character, which is how the
+ * vendor's own documentation draws it (`ghp_XXXX…`, 40 characters long, five times
+ * in one file of claude-code-action). `\bxxx+\b` never matched there: `_` is a word
+ * character, so there is no boundary between it and the X.
+ */
+const PREFIXO_DE_FORNECEDOR =
+  /^(?:gh[pousr]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|soat)-|xox[baprse]-|AIza|GOCSPX-|[sr]k_(?:live|test)_|SG\.|npm_|hf_|AKIA|ASIA|sk-(?:[a-z]{2,6}-)?(?:api\d\d-|v\d-)?)/
+
+function corpoRepetido(valor) {
+  const prefixo = PREFIXO_DE_FORNECEDOR.exec(valor)
+  if (!prefixo) return false
+  return /^(.)\1{7,}$/i.test(valor.slice(prefixo[0].length).replace(/[-_.]/g, ''))
+}
+
+/**
+ * SECOND: a value cut by an ellipsis, `"sk-ant-api03-..."`. PLACEHOLDER only knew
+ * four dots, and people type three. A token with its end missing opens nothing;
+ * the limit on what is still visible keeps out a long value with dots glued to
+ * its end. Only for the `token` class: a person can type a password that ends in
+ * dots, a machine does not generate one.
+ */
+const VISIVEL_DE_UM_CORTE = 24
+function valorCortado(valor) {
+  const m = /^(.*?)(?:\.{3,}|…)$/.exec(valor)
+  return m !== null && m[1].length < VISIVEL_DE_UM_CORTE
+}
+
+/**
+ * THIRD: a value that is only a shell variable, `password="$GH_TOKEN"`. PLACEHOLDER
+ * knew `${NAME}` and `$(command)`. It is a reference when the name reads as one: an
+ * environment name with an underscore, or a name that says it holds a credential
+ * (`$password`, `$dbToken`, `$PGPASSWORD`). `$ECRET2024` is neither, and a person
+ * may well have typed it as a password.
+ */
+function soUmaVariavel(valor) {
+  const m = /^\$([A-Za-z_][A-Za-z0-9_]*)$/.exec(valor)
+  if (!m) return false
+  return (
+    /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(m[1]) ||
+    classeDoIdentificador(m[1]) !== null ||
+    /(?:PASSWORD|PASSWD|SECRET|TOKEN)$/.test(m[1])
+  )
+}
+
+/**
+ * FOURTH: an `sk-` whose body is words. `sk-stored-openai-key-must-not-leak` is a
+ * sentinel in a test that proves the key does not leak, and the pattern of the
+ * rule accepts any 20 characters with hyphens in them. Letters of ONE case, no
+ * digit, at least two words, none of them long enough to be a run of random
+ * characters. A key is random: `sk-lf-` plus a UUID has no capital letter and no
+ * long run either, and its digits are what keep it a finding.
+ */
+const soPalavras = (corpo) =>
+  /^(?:[a-z]{1,15}(?:[-_]+[a-z]{1,15})+|[A-Z]{1,15}(?:[-_]+[A-Z]{1,15})+)$/.test(corpo)
+
+/**
+ * FIFTH, and the weak one: a value that NAMES ITSELF. ky documents its search
+ * parameters with a token that is the word "secret" and 123, and its tests send a
+ * Bearer header whose token is "expired-token". Whole words of ordinary casing,
+ * one of them the name of a credential, and at most a short number with them.
+ *
+ * That alone proves nothing: `secret123` in `src/db.ts` is a real password, and a
+ * bad one. So the scanner releases nothing here. It changes the finding into a
+ * WARNING, and only for the rules that read an assignment, only in a test, a
+ * document or a comment (`lugarDeExemplo`). The place alone proves nothing either,
+ * and the `hardcoded-secret__value-is-the-word` case holds that side: a passphrase
+ * of three words in a test names no credential and stays a finding, and so does
+ * every value of real shape and every vendor token.
+ */
+const NOMES_DE_CREDENCIAL = new Set(
+  (
+    'password passwd passphrase pass pwd secret token key credential credentials bearer auth jwt ' +
+    'apikey apitoken senha segredo chave credencial credenciais'
+  ).split(' '),
+)
+
+function valorSeDeclara(valor) {
+  // A line written in source as a string ends in the two characters of an escape.
+  const v = valor.replace(/(?:\\[nrt])+$/, '')
+  if (v.length > 40 || !/^[A-Za-z0-9_.-]+$/.test(v)) return false
+  const pedacos = v.match(/[0-9]+|[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[A-Z]/g) ?? []
+  const palavras = pedacos.filter((p) => !/^[0-9]/.test(p)).map((p) => p.toLowerCase())
+  const numeros = pedacos.length - palavras.length
+  return (
+    numeros <= 2 &&
+    pedacos.every((p) => (/^[0-9]/.test(p) ? p.length <= 4 : p.length >= 2 && p.length <= 14)) &&
+    palavras.every((p) => p.length < 4 || /[aeiouy]/.test(p)) &&
+    palavras.some((p) => NOMES_DE_CREDENCIAL.has(p))
+  )
+}
+
+const RE_ARQUIVO_DE_TESTE =
+  /(?:^|\/)(?:tests?|__tests__|specs?|testes?|provas?|proofs?|fixtures|__mocks__)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec|teste|prova)\.[^/]+$/i
+const RE_DOCUMENTO = /\.(?:md|mdx|markdown|rst|adoc)$/i
+/** A line that is a comment from its first character, in the languages that have one. */
+const RE_LINHA_DE_COMENTARIO = /^\s*(?:\/\/|\/\*|\*(?!\/)|#|<!--|--\s)/
+const RE_LINGUAGEM_DE_CHAVES =
+  /\.(?:[cm]?[jt]sx?|java|kts?|scala|go|rs|c|h|cc|cpp|hpp|cs|php|swift|dart|css|scss|less|vue|svelte)$/i
+
+/**
+ * Whether line `indice` is inside a block comment that opened on an earlier line.
+ * ky writes its JSDoc without a `*` at the start of each line, so the line itself
+ * does not say it. The opener has to START its line: `'src/**' + '/*.ts'` spells one
+ * inside a string, and would turn the rest of a file into a comment.
+ */
+const LINHAS_DE_UM_COMENTARIO = 400
+function dentroDeBloco(caminho, { linhas, indice }) {
+  if (!RE_LINGUAGEM_DE_CHAVES.test(caminho)) return false
+  const ate = Math.max(0, indice - LINHAS_DE_UM_COMENTARIO)
+  for (let k = indice - 1; k >= ate; k--) {
+    if (linhas[k].includes('*/')) return false
+    if (/^\s*\/\*/.test(linhas[k])) return true
+  }
+  return false
+}
+
+const lugarDeExemplo = (caminho, linha, contexto) =>
+  RE_ARQUIVO_DE_TESTE.test(caminho) ||
+  RE_DOCUMENTO.test(caminho) ||
+  RE_LINHA_DE_COMENTARIO.test(linha) ||
+  dentroDeBloco(caminho, contexto)
+
+/** Key and value of a span that an `atribui` rule matched, quotes and auth scheme off. */
+function atribuicaoDoVao(trecho) {
+  const m = /^([^:=]*?)\s*[:=]\s*["'`]?\s*(?:(?:Bearer|Basic|Token)\s+)?([\s\S]*?)["'`]?\s*$/i.exec(
+    trecho,
+  )
+  return m ? { chave: m[1], valor: m[2] } : null
+}
+
+/**
  * HOLE 13, second shape — A PEM WHOSE BODY IS AN ELLIPSIS.
  *
  * The other two of dotenv's ten are `README.md:122` and `:132`, and both are the
@@ -554,6 +718,9 @@ function contextoFala(linha, inicio, fim, padrao) {
  * `sensivel: false` = the matched span is not the secret itself (a PEM header is
  * public), so it can be printed whole in the log.
  *
+ * `atribui: true` = the span is a key and the value it is given, so HOLE 14 can
+ * read the value on its own.
+ *
  * Order matters: whoever matches first keeps the interval, and an interval
  * already taken does not become a second finding. That is what makes
  * `token: "ghp_…"` yield ONE finding (github-token) instead of two.
@@ -628,6 +795,7 @@ const REGRAS = [
     nome: 'chave-de-api',
     alta: true,
     padrao: /(?<![A-Za-z0-9])sk-(?:ant-|proj-|or-)?[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
+    filtrar: (casamento) => !soPalavras(casamento[0].slice('sk-'.length)),
   },
   {
     nome: 'jwt',
@@ -674,12 +842,14 @@ const REGRAS = [
   },
   {
     nome: 'senha-em-conexao',
+    atribui: true,
     padrao: /\b(?:password|pwd)\s*=\s*[^;\s"'<${]{6,}/gi,
   },
   {
     // Key matched as a whole identifier (HOLE 4). `filtrar` decides whether that
     // identifier is a credential one by looking at the words that make it up.
     nome: 'credencial-atribuida',
+    atribui: true,
     padrao: /([A-Za-z_$][A-Za-z0-9_$.-]{0,60})\s*[:=]\s*(["'`])([^"'`\r\n]{8,}?)\2/g,
     filtrar: (casamento) => {
       const classe = classeDoIdentificador(casamento[1])
@@ -705,6 +875,7 @@ const REGRAS = [
     // the quoted version that accepts 8 — without the quotes there is no
     // delimiter, so the cut is more expensive and the floor rises to compensate.
     nome: 'credencial-atribuida-sem-aspas',
+    atribui: true,
     padrao: /([A-Za-z_$][A-Za-z0-9_$.-]{0,60})\s*[:=]\s*([A-Za-z0-9+/_=.~-]{16,})(?=[\s;,)\]}]|$)/g,
     filtrar: (casamento) => {
       const classe = classeDoIdentificador(casamento[1])
@@ -713,6 +884,7 @@ const REGRAS = [
   },
   {
     nome: 'cabecalho-autorizacao',
+    atribui: true,
     padrao:
       /\b(?:Authorization|Proxy-Authorization)\s*[:=]\s*["'`]?\s*(?:Bearer|Basic|Token)\s+[A-Za-z0-9+/=_.-]{12,}/gi,
   },
@@ -756,37 +928,51 @@ function git(argumentos, opcoes = {}) {
 // core.quotePath (true by default on every OS) and "configuração.mjs" comes back
 // C-quoted — readFileSync failed and the failure was swallowed, so a file with
 // an accented name went through GREEN with an AWS key inside.
-function caminhosParaVarrer() {
-  const bruto = soStaged
-    ? git(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'])
-    : git(['ls-files', '-z'])
-  return bruto.split('\0').filter(Boolean)
+//
+// Each item is `{ caminho, oid }`, one per index entry to read. An unmerged path
+// has up to three entries and all of them are read. A gitlink (mode 160000)
+// names a commit of ANOTHER repository and holds no content here, so it is not an
+// item: measured on PDFMathTranslate, the submodule was reported as a file nobody
+// scanned, and under `--staged` that report blocked the commit.
+const GITLINK = '160000'
+
+function itensParaVarrer() {
+  const registros = registrosDoIndice().filter((r) => r.modo !== GITLINK)
+  if (!soStaged) return registros
+  // `T` is a type change: a symlink replaced by a regular file of the same name
+  // brings content nobody has scanned.
+  const preparados = new Set(
+    git(['diff', '--cached', '--name-only', '--diff-filter=ACMRT', '-z'])
+      .split('\0')
+      .filter(Boolean),
+  )
+  return registros.filter((r) => preparados.has(r.caminho))
 }
 
-// HOLE 1: under `--staged` the content has to come from the index, not from the
-// disk. One `git show :path` per file would cost a process per file; `ls-files
-// -s` gives the OID of every index entry in a single call, and `cat-file
-// --batch` delivers the blobs in another. That is 3 processes in total, however
-// many files the commit has. Measured: rebar's whole 106 tracked files staged,
-// scanned through the index, take 381–432 ms across three runs — the hook has a
-// 5 s budget.
+// HOLE 1: the content has to come from the index, not from the disk. One `git
+// show :path` per file would cost a process per file; `ls-files -s` gives the OID
+// of every index entry in a single call, and `cat-file --batch` delivers the
+// blobs in another. That is 3 processes in total, however many files the commit
+// has. Measured: rebar's whole 106 tracked files staged, scanned through the
+// index, take 381–432 ms across three runs — the hook has a 5 s budget.
 let registrosMemo = null
 
 /**
- * Every index entry, `caminho -> { modo, oid, estagio }`, from ONE `ls-files -s`
- * however many times it is asked for: the staged content and the proof-marker
- * check (HOLE 9) both read it, and a second process per commit buys nothing.
+ * Every index entry, `{ caminho, modo, oid, estagio }` in index order, from ONE
+ * `ls-files -s` however many times it is asked for: the content and the
+ * proof-marker check (HOLE 9) both read it, and a second process per commit buys
+ * nothing.
  */
 function registrosDoIndice() {
   if (registrosMemo) return registrosMemo
-  registrosMemo = new Map()
+  registrosMemo = []
   for (const registro of git(['ls-files', '-s', '-z']).split('\0')) {
     if (!registro) continue
     const tabulacao = registro.indexOf('\t')
     if (tabulacao === -1) continue
     // format: "<mode> <oid> <stage>\t<path>"
     const [modo, oid, estagio] = registro.slice(0, tabulacao).split(' ')
-    registrosMemo.set(registro.slice(tabulacao + 1), { modo, oid, estagio })
+    registrosMemo.push({ caminho: registro.slice(tabulacao + 1), modo, oid, estagio })
   }
   return registrosMemo
 }
@@ -810,81 +996,100 @@ function blobsDoIndice(oids) {
   return conteudo
 }
 
-function conteudosDoIndice(caminhos) {
-  const desejados = new Set(caminhos)
-  const oidPorCaminho = new Map()
-  for (const [caminho, { oid }] of registrosDoIndice()) {
-    if (desejados.has(caminho)) oidPorCaminho.set(caminho, oid)
+/** The size of each blob in the object database, `oid -> bytes`; a missing one is absent. */
+function tamanhosDosBlobs(oids) {
+  const tamanhos = new Map()
+  if (oids.length === 0) return tamanhos
+  const verificacao = git(['cat-file', '--batch-check'], { entrada: `${oids.join('\n')}\n` })
+  for (const linha of verificacao.split('\n')) {
+    const partes = linha.trim().split(' ')
+    if (partes.length === 3 && partes[1] === 'blob') tamanhos.set(partes[0], Number(partes[2]))
   }
+  return tamanhos
+}
 
-  const oids = [...new Set(oidPorCaminho.values())]
-  const tamanhoPorOid = new Map()
-  if (oids.length > 0) {
-    const verificacao = git(['cat-file', '--batch-check'], { entrada: `${oids.join('\n')}\n` })
-    for (const linha of verificacao.split('\n')) {
-      const partes = linha.trim().split(' ')
-      if (partes.length === 3 && partes[1] === 'blob')
-        tamanhoPorOid.set(partes[0], Number(partes[2]))
-    }
-  }
+/**
+ * One blob on its own, up to `teto` bytes. A blob above the ceiling leaves the
+ * batch: `spawnSync` with `maxBuffer` blown returns ENOBUFS but still hands over
+ * the partial it already read in `r.stdout` — measured: a 1 MiB ceiling against a
+ * 5 MiB blob returned 1,114,112 bytes with the beginning intact. That is what
+ * allows the hook to scan the first 8 MiB of a huge file instead of declaring it
+ * unscanned, without risking the process memory.
+ */
+function lerBlob(oid, teto) {
+  const r = spawnSync('git', ['cat-file', 'blob', oid], {
+    cwd: RAIZ,
+    maxBuffer: teto,
+    windowsHide: true,
+  })
+  return Buffer.isBuffer(r.stdout) ? r.stdout.subarray(0, teto) : Buffer.alloc(0)
+}
 
-  // A blob above the ceiling leaves the batch and is read on its own,
-  // TRUNCATED. `spawnSync` with `maxBuffer` blown returns ENOBUFS but still
-  // hands over the partial it already read in `r.stdout` — measured: a 1 MiB
-  // ceiling against a 5 MiB blob returned 1,114,112 bytes with the beginning
-  // intact. That is what allows scanning the first 8 MiB of a huge file instead
-  // of declaring it unscanned, without risking the process memory.
-  const truncadosPorOid = new Map()
-  const lerTruncado = (oid) => {
-    const r = spawnSync('git', ['cat-file', 'blob', oid], {
-      cwd: RAIZ,
-      maxBuffer: LIMITE_BYTES,
-      windowsHide: true,
-    })
-    return Buffer.isBuffer(r.stdout) ? r.stdout.subarray(0, LIMITE_BYTES) : Buffer.alloc(0)
-  }
-
-  // Only batch-fetch the content of what fits under the ceiling, so that a
-  // repository with a giant staged blob does not blow the process memory.
-  const conteudoPorOid = new Map()
+/**
+ * The content of each item, in order: `{ caminho, dados, tamanho }`, or
+ * `{ caminho, motivo }` when it could not be read. A GENERATOR and not a map of
+ * everything, because tracked mode goes through whole repositories: only one
+ * batch of LOTE_BYTES is in memory at a time.
+ */
+function* conteudosDoIndice(itens) {
+  const tamanhos = tamanhosDosBlobs([...new Set(itens.map((i) => i.oid))])
   let lote = []
   let bytesDoLote = 0
-  const despejar = () => {
-    if (lote.length === 0) return
-    for (const [oid, dados] of blobsDoIndice(lote)) conteudoPorOid.set(oid, dados)
+  const despejar = function* () {
+    const blobs = blobsDoIndice([...new Set(lote.map((i) => i.oid))])
+    for (const { caminho, oid } of lote) {
+      const dados = blobs.get(oid)
+      const tamanho = tamanhos.get(oid)
+      if (dados === undefined)
+        yield { caminho, motivo: 'git listed the blob and did not return it' }
+      else yield { caminho, dados, tamanho }
+    }
     lote = []
     bytesDoLote = 0
   }
-  for (const [oid, tamanho] of tamanhoPorOid) {
-    if (tamanho > LIMITE_BYTES) {
-      truncadosPorOid.set(oid, lerTruncado(oid))
+  for (const item of itens) {
+    const { caminho, oid } = item
+    const tamanho = tamanhos.get(oid)
+    if (tamanho !== undefined && tamanho <= LIMITE_BYTES) {
+      if (bytesDoLote + tamanho > LOTE_BYTES) yield* despejar()
+      lote.push(item)
+      bytesDoLote += tamanho
       continue
     }
-    if (bytesDoLote + tamanho > LOTE_BYTES) despejar()
-    lote.push(oid)
-    bytesDoLote += tamanho
+    yield* despejar()
+    if (tamanho === undefined) {
+      yield { caminho, motivo: 'its blob is not in the object database' }
+      continue
+    }
+    // The margin past the size is what makes "whole" checkable: a read cut short
+    // comes back smaller than `cat-file --batch-check` said, and says so.
+    const dados = lerBlob(oid, soStaged ? LIMITE_BYTES : tamanho + 1)
+    yield { caminho, dados, tamanho }
   }
-  despejar()
-
-  return { oidPorCaminho, tamanhoPorOid, conteudoPorOid, truncadosPorOid }
+  yield* despejar()
 }
 
-// ── Reading from disk (normal mode) ──────────────────────────────────────────
-// Git returns a path with forward slashes; the disk on Windows does not.
-// Rebuilding it with path.join from the segments is what makes the two formats
-// line up.
+// ── The disk, where it differs from the index ───────────────────────────────
+
+const LINHA_DO_LFS = 'version https://git-lfs.github.com/spec/'
+const ehPonteiroLfs = (dados) =>
+  dados.length < 1024 && dados.subarray(0, LINHA_DO_LFS.length).toString('latin1') === LINHA_DO_LFS
+
+/**
+ * The regular file at `caminho` on disk, or null. Git returns a path with
+ * forward slashes; the disk on Windows does not. Rebuilding it with path.join
+ * from the segments is what makes the two formats line up. A symlink is not
+ * followed: its target is either tracked, and read on its own, or outside.
+ *
+ * A null is not a gap in the verdict: the index blob of the same path was
+ * already read whole. It is a tracked file deleted while someone edits.
+ */
 function lerDoDisco(caminho) {
   const absoluto = join(RAIZ, ...caminho.split('/'))
-  const tamanho = statSync(absoluto).size
-  if (tamanho <= LIMITE_BYTES) return { dados: readFileSync(absoluto), tamanho }
-
-  const descritor = openSync(absoluto, 'r')
   try {
-    const buffer = Buffer.allocUnsafe(LIMITE_BYTES)
-    const lidos = readSync(descritor, buffer, 0, LIMITE_BYTES, 0)
-    return { dados: buffer.subarray(0, lidos), tamanho }
-  } finally {
-    closeSync(descritor)
+    return lstatSync(absoluto).isFile() ? readFileSync(absoluto) : null
+  } catch {
+    return null
   }
 }
 
@@ -892,7 +1097,7 @@ function lerDoDisco(caminho) {
 
 /**
  * `contexto` is `{ linhas, indice }` — the file's lines and which one this is —
- * and only the PEM rule reads it. It exists because the evidence that a PEM is
+ * and here only the PEM rule reads it. It exists because the evidence that a PEM is
  * an example is NOT in the span: the span is the header, and the body is on the
  * lines below. Everything else here decides on the span alone, which is the fix
  * for HOLE 2 and does not change.
@@ -901,8 +1106,10 @@ function ehPlaceholder(regra, linha, inicio, fim, contexto) {
   const trecho = linha.slice(inicio, fim)
   // Exact literals, ahead of everything, and the only disabler an `alta` rule
   // accepts besides PLACEHOLDER_FORTE. See EXEMPLOS_PUBLICADOS.
-  if (EXEMPLOS_PUBLICADOS.has(trecho) || EXEMPLOS_PUBLICADOS.has(valorDoVao(trecho))) return true
+  const valor = valorDoVao(trecho)
+  if (EXEMPLOS_PUBLICADOS.has(trecho) || EXEMPLOS_PUBLICADOS.has(valor)) return true
   if (PLACEHOLDER_FORTE.test(trecho)) return true
+  if (corpoRepetido(valor ?? trecho)) return true
   if (regra.nome === 'chave-privada') {
     return pemElidido(corpoDePem(contexto?.linhas, contexto?.indice ?? -1, linha, fim))
   }
@@ -911,6 +1118,11 @@ function ehPlaceholder(regra, linha, inicio, fim, contexto) {
   // otherwise wrapping the credential in signs would be enough to hide it.
   if (regra.alta) return false
   if (PLACEHOLDER.test(trecho)) return true
+  if (regra.atribui) {
+    const a = atribuicaoDoVao(trecho)
+    if (a && soUmaVariavel(a.valor)) return true
+    if (a && valorCortado(a.valor) && classeDoIdentificador(a.chave) !== 'senha') return true
+  }
   const antes = linha.slice(0, inicio)
   const depois = linha.slice(fim)
   if (/<[^<>]*$/.test(antes) && /^[^<>]*>/.test(depois)) return true
@@ -1111,6 +1323,14 @@ function varrerLinha(caminho, numero, linha, apenasAlta, achados, relatorio, con
       const invisiveis = rotulosEntre(projetada.removidos, inicio, fim)
       if (invisiveis.length) achado.invisiveis = invisiveis
     }
+    if (
+      regra.atribui &&
+      !achado.invisiveis &&
+      valorSeDeclara(atribuicaoDoVao(casado)?.valor ?? '') &&
+      lugarDeExemplo(caminho, linha, contexto)
+    ) {
+      achado.fraco = true
+    }
     daLinha.push({ achado, inicio, fim, regra: regra.nome })
   }
 
@@ -1203,6 +1423,10 @@ function varrerLinha(caminho, numero, linha, apenasAlta, achados, relatorio, con
  * COUNTED in the report, which is the difference between absent coverage and
  * faked coverage.
  */
+const temBomUtf16 = (dados) =>
+  dados.length >= 2 &&
+  ((dados[0] === 0xff && dados[1] === 0xfe) || (dados[0] === 0xfe && dados[1] === 0xff))
+
 function decodificar(dados) {
   if (dados.length >= 2) {
     // UTF-16LE: FF FE  ·  UTF-16BE: FE FF
@@ -1223,24 +1447,72 @@ function decodificar(dados) {
   return dados.toString('utf8')
 }
 
-function varrerConteudo(caminho, dados, relatorio) {
-  let texto = decodificar(dados)
-  let binario = false
-  if (texto.indexOf('\u0000') !== -1) {
-    // HOLE 3: a NUL byte made the whole file be skipped in silence. A secret
-    // inside a binary leaks the same as one inside a .mjs. Swapping the control
-    // characters for a line break turns the islands of ASCII text into scannable
-    // lines; only the `alta` rules run here, because heuristics over binary junk
-    // are noise.
-    binario = true
-    texto = texto.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '\n')
-    relatorio.binarios.push(caminho)
+// Every C0 control but TAB, LF and CR: what separates the islands of a binary.
+const CONTROLES_DE_BINARIO = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g
+const ehControleDeBinario = (b) => b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d
+
+/**
+ * No vendor rule matches fewer characters than this: the shortest is `xoxb-` plus
+ * ten. Random bytes give an island every few characters, and skipping the ones no
+ * rule can match took 16 MiB of them from 5.5 s to 3.0 s (measured).
+ */
+const MENOR_TOKEN = 15
+
+/**
+ * `[inicio, fim)` of each piece of a large file, cut right after a line break (or,
+ * in a binary, after any control character), so no line and no token is ever split
+ * and the line numbers are the ones of the whole file. A piece with nowhere to
+ * cut grows until there is.
+ */
+function* pedacosDe(dados, binario) {
+  const separa = (b) => b === 0x0a || (binario && ehControleDeBinario(b))
+  let inicio = 0
+  while (inicio < dados.length) {
+    let fim = Math.min(dados.length, inicio + PEDACO)
+    while (fim < dados.length && !separa(dados[fim - 1])) fim++
+    yield [inicio, fim]
+    inicio = fim
   }
+}
+
+function varrerConteudo(caminho, dados, relatorio) {
+  // A large file goes in pieces, except one with a UTF-16 byte order mark, whose
+  // bytes only mean something decoded as a whole.
+  const inteiro = dados.length <= PEDACO || temBomUtf16(dados)
+  // HOLE 3: a NUL byte made the whole file be skipped in silence. A secret
+  // inside a binary leaks the same as one inside a .mjs. Swapping the control
+  // characters for a line break turns the islands of ASCII text into scannable
+  // lines; only the `alta` rules run here, because heuristics over binary junk
+  // are noise.
+  const textoInteiro = inteiro ? decodificar(dados) : null
+  const binario = inteiro ? textoInteiro.includes('\u0000') : dados.includes(0)
+  if (binario) relatorio.binarios.push(caminho)
 
   const achados = []
-  const linhas = texto.split(/\r?\n/)
-  for (let i = 0; i < linhas.length; i++) {
-    varrerLinha(caminho, i + 1, linhas[i], binario, achados, relatorio, { linhas, indice: i })
+  let anteriores = 0 // lines of the pieces already scanned
+  const varrerTexto = (texto, ultimo) => {
+    const linhas = (binario ? texto.replace(CONTROLES_DE_BINARIO, '\n') : texto).split(/\r?\n/)
+    // A piece that is not the last ends in its separator: what comes after it is
+    // the first line of the next piece, not an empty line of this one.
+    if (!ultimo) linhas.pop()
+    for (let i = 0; i < linhas.length; i++) {
+      if (binario && linhas[i].length < MENOR_TOKEN) continue
+      const numero = anteriores + i + 1
+      varrerLinha(caminho, numero, linhas[i], binario, achados, relatorio, { linhas, indice: i })
+    }
+    anteriores += linhas.length
+  }
+  if (inteiro) varrerTexto(textoInteiro, true)
+  else {
+    for (const [inicio, fim] of pedacosDe(dados, binario)) {
+      // Only the first piece can open with a byte order mark. In a binary, two
+      // bytes that look like one are somewhere in every few pieces.
+      const pedaco = dados.subarray(inicio, fim)
+      varrerTexto(
+        inicio === 0 ? decodificar(pedaco) : pedaco.toString('utf8'),
+        fim === dados.length,
+      )
+    }
   }
   return achados
 }
@@ -1257,7 +1529,7 @@ function varrerConteudo(caminho, dados, relatorio) {
 // what Git already excludes: an ignored file is not tracked, so node_modules
 // does not show up here.
 
-const caminhos = caminhosParaVarrer()
+const itens = itensParaVarrer()
 const relatorio = {
   truncados: [],
   ilegiveis: [],
@@ -1267,9 +1539,7 @@ const relatorio = {
   marcadoresRecusados: [],
   varridos: 0,
 }
-const achados = []
-
-const doIndice = soStaged ? conteudosDoIndice(caminhos) : null
+const todos = []
 
 /**
  * HOLE 9. Where a `caso.json` means "proof material below". A LITERAL COPY of
@@ -1298,8 +1568,7 @@ const RAIZES_DE_PROVA = ['tooling/rebar-check/proofs/cases/', 'tooling/security/
  * WHERE THE CONTENT COMES FROM is the rest of the fix. Under `--staged` it is
  * the INDEX blob, like every other byte this mode reads: the old check asked
  * the disk, so an untracked file decided what the commit carried. In tracked
- * mode it is the disk, exactly like `semFixtures` and like the rest of tracked
- * mode, which keeps `hardcoded-secret` (it filters by rebar-check's validated
+ * mode it is the disk, exactly like `semFixtures`, which keeps `hardcoded-secret` (it filters by rebar-check's validated
  * list) in agreement with this scan. Paths are relative to RAIZ, never to the
  * working directory: a guard that only holds from the right folder fails on the
  * machine that is not yours.
@@ -1307,15 +1576,15 @@ const RAIZES_DE_PROVA = ['tooling/rebar-check/proofs/cases/', 'tooling/security/
  * Refusals go to `marcadoresRecusados`, with the reason. Measured on rebar: 124
  * markers valid and 0 refused before this change, equal to `lerRepo('.')`.
  */
-function raizesDeProvaValidas(caminhos) {
+function raizesDeProvaValidas() {
   const ehMarcador = (c) => c === 'caso.json' || c.endsWith('/caso.json')
-  // Tracked mode asks the index only when a marker is among the tracked paths,
-  // so a generated project or an audited repository pays no extra process.
-  if (!soStaged && !caminhos.some(ehMarcador)) return []
+  // A generated project or an audited repository has no marker and pays nothing.
+  const registros = registrosDoIndice()
+  if (!soStaged && !registros.some((r) => ehMarcador(r.caminho))) return []
 
   const recusar = (caminho, motivo) => relatorio.marcadoresRecusados.push(`${caminho} — ${motivo}`)
   const candidatos = []
-  for (const [caminho, { modo, oid, estagio }] of registrosDoIndice()) {
+  for (const { caminho, modo, oid, estagio } of registros) {
     if (!ehMarcador(caminho)) continue
     const prefixo = caminho.slice(0, -'caso.json'.length)
     if (!prefixo) {
@@ -1379,101 +1648,118 @@ function raizesDeProvaValidas(caminhos) {
   return validas
 }
 
-const RAIZES_VALIDAS = raizesDeProvaValidas(caminhos)
+const RAIZES_VALIDAS = raizesDeProvaValidas()
 
 /** A file below a validated marker — see raizesDeProvaValidas(). */
 function ehMaterialDeProva(caminho) {
   return RAIZES_VALIDAS.some((prefixo) => caminho.startsWith(prefixo))
 }
 
-for (const caminho of caminhos) {
-  // A tracked environment file is a finding by itself, whatever the content.
-  //
-  // TWO EXCLUSIONS, and both were foreseen before they hurt.
-  //
-  // The first: the list of example suffixes was only `.example|.exemplo`, and
-  // the security inventory audit recorded, with the line number, that it
-  // produced two false positives. It did: the first commit of the security
-  // module was blocked by a `.env.sample` that is the FIX for the flaw, not the
-  // flaw.
-  //
-  // The second: proof material. A `.env` that exists to PROVE that the rule
-  // detects `.env` cannot block the commit of the proof itself. The marker is
-  // the one rebar-check validates — a tracked `caso.json` with its schema under
-  // one of the literal RAIZES_DE_PROVA (HOLE 9) — and the exemption is COUNTED:
-  // until HOLE 9 an exempted `.env` vanished from the summary.
-  //
-  // `exemplo` and `modelo` stay Portuguese in the suffix list below: they are
-  // file-name suffixes written by the Brazilian repositories this scanner
-  // audits, not prose.
-  if (
-    /(^|\/)\.env(\.|$)/.test(caminho) &&
-    !/\.(example|exemplo|sample|template|dist|modelo)$/.test(caminho)
-  ) {
-    if (ehMaterialDeProva(caminho)) relatorio.provas.push(`${caminho} (env-committed)`)
-    else achados.push({ caminho, linha: 0, coluna: 0, regra: 'env-committed', trecho: caminho })
-    continue
-  }
+// A tracked environment file is a finding by itself, whatever the content.
+//
+// TWO EXCLUSIONS, and both were foreseen before they hurt.
+//
+// The first: the list of example suffixes was only `.example|.exemplo`, and
+// the security inventory audit recorded, with the line number, that it
+// produced two false positives. It did: the first commit of the security
+// module was blocked by a `.env.sample` that is the FIX for the flaw, not the
+// flaw.
+//
+// The second: proof material. A `.env` that exists to PROVE that the rule
+// detects `.env` cannot block the commit of the proof itself. The marker is
+// the one rebar-check validates — a tracked `caso.json` with its schema under
+// one of the literal RAIZES_DE_PROVA (HOLE 9) — and the exemption is COUNTED:
+// until HOLE 9 an exempted `.env` vanished from the summary.
+//
+// `exemplo` and `modelo` stay Portuguese in the suffix list below: they are
+// file-name suffixes written by the Brazilian repositories this scanner
+// audits, not prose.
+const ehArquivoDeAmbiente = (caminho) =>
+  /(^|\/)\.env(\.|$)/.test(caminho) &&
+  !/\.(example|exemplo|sample|template|dist|modelo)$/.test(caminho)
 
-  let dados
-  if (soStaged) {
-    const oid = doIndice.oidPorCaminho.get(caminho)
-    const tamanho = oid === undefined ? undefined : doIndice.tamanhoPorOid.get(oid)
-    if (tamanho !== undefined && tamanho > LIMITE_BYTES) {
-      dados = doIndice.truncadosPorOid.get(oid)
-      relatorio.truncados.push(`${caminho} (${tamanho} bytes, first ${LIMITE_BYTES} scanned)`)
-    } else {
-      dados = oid === undefined ? undefined : doIndice.conteudoPorOid.get(oid)
-    }
-    if (dados === undefined) {
-      relatorio.ilegiveis.push(`${caminho} — no blob in the index`)
-      continue
-    }
-  } else {
-    try {
-      const lido = lerDoDisco(caminho)
-      dados = lido.dados
-      if (lido.tamanho > LIMITE_BYTES) {
-        relatorio.truncados.push(
-          `${caminho} (${lido.tamanho} bytes, first ${LIMITE_BYTES} scanned)`,
-        )
-      }
-    } catch (erro) {
-      // It used to be `catch { continue }`, and that was where the accented name
-      // came out clean. A read failure is now a printed line, not silence.
-      relatorio.ilegiveis.push(`${caminho} — ${erro.code ?? erro.message}`)
-      continue
-    }
-  }
-
-  relatorio.varridos += 1
-  // PROOF MATERIAL, BY THE SAME MARKER THE `.env` RULE ABOVE ALREADY HONOURS.
-  //
-  // A `fail/` tree exists to PROVE that a rule detects a credential; its
-  // fixtures are credential-SHAPED on purpose. Letting them block the commit of
-  // the proof itself is the scanner refusing the only thing that keeps it
-  // honest — and it is not hypothetical: the `hardcoded-secret` rule shipped
-  // with two such cases and this scanner went red on them the moment they were
-  // staged.
-  //
-  // The file is still READ and still COUNTED, so the summary does not shrink,
-  // and what was dropped is PRINTED. Silence here would be worse than a false
-  // positive: a scanner that quietly skips a directory is one that can be
-  // turned off by adding a `caso.json` — which is exactly what HOLE 9 was, until
-  // the marker had to be tracked, validated and under a literal root.
-  const doArquivo = varrerConteudo(caminho, dados, relatorio)
-  if (doArquivo.length && ehMaterialDeProva(caminho)) {
-    relatorio.provas.push(`${caminho} (${doArquivo.length})`)
-  } else {
-    achados.push(...doArquivo)
-  }
+const aLer = []
+for (const item of itens) {
+  const { caminho } = item
+  if (!ehArquivoDeAmbiente(caminho)) aLer.push(item)
+  else if (ehMaterialDeProva(caminho)) relatorio.provas.push(`${caminho} (env-committed)`)
+  else todos.push({ caminho, linha: 0, coluna: 0, regra: 'env-committed', trecho: caminho })
 }
 
-// Under `--staged`, a file that could not be scanned is a file entering the
-// commit unchecked — the hook has no way to approve what it did not read. In
-// normal mode that is routine (a tracked file deleted from disk), so it only
-// warns.
-const naoVerificados = soStaged ? relatorio.ilegiveis.length : 0
+/**
+ * Scans one content of a tracked file and files what it found.
+ *
+ * PROOF MATERIAL, BY THE SAME MARKER THE `.env` RULE ABOVE ALREADY HONOURS.
+ *
+ * A `fail/` tree exists to PROVE that a rule detects a credential; its
+ * fixtures are credential-SHAPED on purpose. Letting them block the commit of
+ * the proof itself is the scanner refusing the only thing that keeps it
+ * honest — and it is not hypothetical: the `hardcoded-secret` rule shipped
+ * with two such cases and this scanner went red on them the moment they were
+ * staged.
+ *
+ * The file is still READ and still COUNTED, so the summary does not shrink,
+ * and what was dropped is PRINTED. Silence here would be worse than a false
+ * positive: a scanner that quietly skips a directory is one that can be
+ * turned off by adding a `caso.json` — which is exactly what HOLE 9 was, until
+ * the marker had to be tracked, validated and under a literal root.
+ */
+function varrerArquivo(caminho, dados, relato = relatorio) {
+  const doArquivo = varrerConteudo(caminho, dados, relato)
+  if (doArquivo.length && ehMaterialDeProva(caminho)) {
+    relato.provas.push(`${caminho} (${doArquivo.length})`)
+    return []
+  }
+  return doArquivo
+}
+
+// Tracked mode reads the disk only where git says it differs from the index: a
+// credential typed and not staged yet, and the content of a Git LFS pointer. On a
+// fresh checkout with no LFS that is no file at all.
+const noDisco = soStaged ? new Set() : new Set(git(['ls-files', '-m', '-z']).split('\0'))
+
+for (const { caminho, dados, tamanho, motivo } of conteudosDoIndice(aLer)) {
+  // It used to be `catch { continue }`, and that was where the accented name
+  // came out clean. A read failure is now a printed line, not silence.
+  if (dados === undefined) {
+    relatorio.ilegiveis.push(`${caminho} — ${motivo}`)
+    continue
+  }
+  if (dados.length < tamanho) {
+    if (soStaged && dados.length === LIMITE_BYTES) {
+      relatorio.truncados.push(`${caminho} (${tamanho} bytes, first ${LIMITE_BYTES} scanned)`)
+    } else {
+      relatorio.ilegiveis.push(`${caminho} — ${dados.length} of its ${tamanho} bytes were read`)
+    }
+  }
+  relatorio.varridos += 1
+  todos.push(...varrerArquivo(caminho, dados))
+
+  if (soStaged || !(noDisco.has(caminho) || ehPonteiroLfs(dados))) continue
+  const doDisco = lerDoDisco(caminho)
+  if (doDisco === null) continue
+  // Its own counters: the file was already counted, in the version git holds.
+  const relato = { binarios: [], provas: [], liberados: [] }
+  const ja = new Set(todos.map((a) => `${a.caminho}\0${a.linha}\0${a.coluna}\0${a.regra}`))
+  todos.push(
+    ...varrerArquivo(caminho, doDisco, relato).filter(
+      (a) => !ja.has(`${a.caminho}\0${a.linha}\0${a.coluna}\0${a.regra}`),
+    ),
+  )
+}
+
+// A file that could not be scanned whole is a file this verdict says nothing
+// about, and a verdict that says nothing is not a pass (HOLE 11). Under
+// `--staged` the 8 MiB ceiling is the exception: there it is a budget the hook
+// chose, printed as a warning, and tracked mode reads the same blob whole.
+const naoVerificados = relatorio.ilegiveis.length
+
+// The fifth shape of HOLE 14 leaves the count and not the report: a warning that
+// disappears is an exemption nobody can check.
+const achados = todos.filter((a) => !a.fraco)
+const fracos = todos
+  .filter((a) => a.fraco)
+  .map(({ caminho, linha, coluna, regra }) => ({ caminho, linha, coluna, regra }))
 
 function imprimirLista(rotulo, itens) {
   if (itens.length === 0) return
@@ -1491,6 +1777,9 @@ if (comoJson) {
         varridos: relatorio.varridos,
         naoVerificados,
         achados,
+        // `{caminho, linha, coluna, regra}`: values that name themselves, in a test, a
+        // document or a comment. They do not enter `total` and do not fail the run.
+        fracos,
         pulos: {
           truncados: relatorio.truncados,
           ilegiveis: relatorio.ilegiveis,
@@ -1519,24 +1808,25 @@ if (comoJson) {
     (relatorio.provas.length ? ` · ${relatorio.provas.length} proof fixture(s) not charged` : '') +
     (relatorio.liberados.length
       ? ` · ${relatorio.liberados.length} finding(s) released by rebar-segredo-ok`
-      : '')
+      : '') +
+    (fracos.length ? ` · ${fracos.length} stand-in value(s) not charged` : '')
 
   // ─── The ⚠, and why it exists (finding of 02/09) ───────────────────────────
   //
   // The comment above tells the most expensive lie of this tool: "no findings"
   // printed after skipping six files without counting any of them. The summary
   // fixed the lie IN THE TOOL and not in the gate: outside `--staged`,
-  // `naoVerificados` is always 0, so a TRUNCATED or UNREADABLE file exits 0 —
+  // `naoVerificados` was always 0, so a TRUNCATED or UNREADABLE file exited 0 —
   // and `verify` discards the stdout of every step that passes (HOLE 4, written
   // at the top of verify.mjs). Measured result: the two lists were printed for
   // nobody.
   //
   // The ⚠ is what makes them cross, because the `secret` step of
-  // verify.config.mjs declares `avisar: /^\s*⚠/`. It stays a WARNING and not a
-  // failure: a tracked file deleted from disk is routine for whoever edits, and
-  // failing on that would be the gate nobody can satisfy. But "I scanned
-  // everything" and "I did not read these N" are two different claims, and the
-  // gate was only making the first.
+  // verify.config.mjs declares `avisar: /^\s*⚠/`. It was only a WARNING while
+  // tracked mode read the disk, where a tracked file deleted by whoever is
+  // editing is routine. Now that both modes read the index, a file not read is
+  // something wrong, and it is an exit 1 of its own (HOLE 11); what is left of
+  // the warning is the hook's 8 MiB ceiling.
   const naoLidos = relatorio.truncados.length + relatorio.ilegiveis.length
   const avisoDoNaoLido = () => {
     if (naoLidos === 0) return
@@ -1548,8 +1838,21 @@ if (comoJson) {
     imprimirLista('not scanned', relatorio.ilegiveis)
   }
 
+  const avisoDosFracos = () => {
+    if (fracos.length === 0) return
+    console.error(
+      `  ⚠ ${fracos.length} value(s) that name themselves as a stand-in, in a test, a document ` +
+        'or a comment — not charged; look once',
+    )
+    imprimirLista(
+      'stand-in values',
+      fracos.map((a) => `${a.caminho}:${a.linha}:${a.coluna}  ${a.regra}`),
+    )
+  }
+
   if (achados.length === 0 && naoVerificados === 0) {
     console.log(`${resumo} · no findings.`)
+    avisoDosFracos()
     avisoDoNaoLido()
   } else {
     console.error(resumo)
@@ -1566,7 +1869,15 @@ if (comoJson) {
       // because the `secret` step warns on ⚠ and a green run must stay quiet.
       imprimirLista('caso.json not honoured as a proof marker', relatorio.marcadoresRecusados)
     }
+    avisoDosFracos()
     avisoDoNaoLido()
+    if (achados.length === 0) {
+      console.error(
+        '\n[secret] INCOMPLETE: nothing was found, and part of the content was not read. ' +
+          'This is not a pass.',
+      )
+      process.exit(1)
+    }
     console.error(
       '\n  A secret that already entered history is not removed by a new commit:\n' +
         '  it has to be ROTATED. Rewriting history comes after, not instead.\n' +

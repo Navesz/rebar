@@ -7,6 +7,8 @@
 //   node tooling/security/index.mjs --rule=<id> <dir>  one rule only
 //   node tooling/security/index.mjs --heuristics <dir> heuristics fail too
 //   node tooling/security/index.mjs --sugerir-allowlist <dir>   ready allowlist lines
+//   node tooling/security/index.mjs --list-rules       every rule, with its class and level
+//   node tooling/security/index.mjs --help | --version neither one reads a repository
 //
 // EXIT CODES — the same as rebar-check's, and for the same reason:
 //   0    everything that applies passed
@@ -64,7 +66,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { styleText } from 'node:util'
-import { lerRepo, nota, semComentarioNemImport } from '../rebar-check/index.mjs'
+import {
+  lerRepo,
+  listaDeRegras,
+  nota,
+  perguntaSemRepositorio,
+  semComentarioNemImport,
+  versaoDoRebar,
+} from '../rebar-check/index.mjs'
 import {
   CHAVES_QUE_EXECUTAM,
   VARIAVEIS_PERIGOSAS,
@@ -95,6 +104,7 @@ import {
   NOME_DA_ALLOWLIST,
   REGRAS_DA_ALLOWLIST,
   lerAllowlist,
+  resumir,
 } from './injection/reader.mjs'
 import { checarHiddenUnicode } from './injection/unicode.mjs'
 import { checarUnpinnedExec } from './injection/unpinned-exec.mjs'
@@ -272,7 +282,13 @@ function varrerSegredos(dir) {
       `the secret scanner printed no readable JSON (${primeiraDeErro()}): ${e.message}`,
     )
   }
-  if (!dados || !Array.isArray(dados.achados) || typeof dados.varridos !== 'number') {
+  if (
+    !dados ||
+    !Array.isArray(dados.achados) ||
+    !Array.isArray(dados.fracos) ||
+    !Array.isArray(dados.pulos?.ilegiveis) ||
+    typeof dados.varridos !== 'number'
+  ) {
     throw new Error('the secret scanner JSON changed shape — this rule reads it wrong now')
   }
   return dados
@@ -534,21 +550,6 @@ export const REGRAS = [
      */
     checar: (r) => {
       const varredura = varrerSegredos(r.dir)
-      const naoLidos =
-        (varredura.pulos?.truncados?.length || 0) + (varredura.pulos?.ilegiveis?.length || 0)
-
-      // ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A repository
-      // where git tracks nothing has no credential to hide, and the class leaves
-      // the denominator (I4). A repository where the scanner READ NOTHING it
-      // tried to read is a different thing entirely — the measurement failed,
-      // and laundering that into `na` is exactly the move that once took a
-      // repository from 9 of 10 to 6 of 6. It goes out as a broken ruler.
-      if (varredura.varridos === 0) {
-        if (naoLidos > 0) {
-          throw new Error(`read none of the ${naoLidos} tracked file(s) it tried to scan`)
-        }
-        return na('git tracks no file here')
-      }
 
       // The scanner reports paths relative to the GIT ROOT it discovers from its
       // cwd; `lerRepo` reports them relative to the TARGET. The two coincide
@@ -557,9 +558,14 @@ export const REGRAS = [
       // without it a target one folder down would be judged by findings from
       // outside itself, with paths that do not exist in it.
       const prefixo = gitAqui(r.dir, ['rev-parse', '--show-prefix']).trim()
-      const noAlvo = varredura.achados
-        .filter((a) => a.caminho.startsWith(prefixo))
-        .map((a) => ({ ...a, caminho: a.caminho.slice(prefixo.length) }))
+      const doAlvo = (lista) =>
+        lista
+          .filter((a) => a.caminho.startsWith(prefixo))
+          .map((a) => ({ ...a, caminho: a.caminho.slice(prefixo.length) }))
+      // Each one is `<path> — <reason>`. A file outside the target that could not be
+      // read is a gap in somebody else's verdict.
+      const ilegiveis = varredura.pulos.ilegiveis.filter((x) => x.startsWith(prefixo))
+      const naoLidos = ilegiveis.length
 
       // PROOF MATERIAL, BY THE MARKER THE TOOLKIT ALREADY USES. This repository
       // tracks case files stuffed with credentials that are fake on purpose,
@@ -587,38 +593,60 @@ export const REGRAS = [
       // committed under an ignored prefix leaks in the clone exactly like any
       // other. The scanner refuses folder exclusions for the same reason.
       const provas = r.ignorados?.raizesDeProva || []
-      const achados = noAlvo.filter((a) => !provas.some((p) => a.caminho.startsWith(p)))
+      const foraDasProvas = (a) => !provas.some((p) => a.caminho.startsWith(p))
+      const achados = doAlvo(varredura.achados).filter(foraDasProvas)
+      const fracos = doAlvo(varredura.fracos).filter(foraDasProvas)
 
       // Location and rule NAME, never the matched text. The scanner already
       // redacts what it prints because its output goes to a CI log; this one
       // goes to a CI log too, and into `--json`, and the position is enough to
       // find the line without carrying the credential one hop further.
-      const onde = achados
-        .slice(0, 12)
-        .map(
-          (a) =>
-            `${a.caminho}:${a.linha}:${a.coluna} (${a.regra}${a.invisiveis?.length ? `, hidden ${a.invisiveis.join('')}` : ''})`,
-        )
-      const resto = achados.length > onde.length ? ` …and ${achados.length - onde.length} more` : ''
+      const onde = (a) =>
+        `${a.caminho}:${a.linha}:${a.coluna} (${a.regra}${a.invisiveis?.length ? `, hidden ${a.invisiveis.join('')}` : ''})`
+      // THE SCANNER'S SECOND TIER, and it is a warning here too: a value that names
+      // itself (the word "secret" and a number, "expired-token") in a test, a
+      // document or a comment. Measured on sindresorhus/ky, 8 of 8 findings were
+      // that, and the rule told the project to rotate them. It says where they
+      // are and leaves the verdict alone; the same value in production code is
+      // still a finding, and a vendor token or a value of real shape is one
+      // anywhere.
+      const paraOlhar = fracos.length
+        ? `${fracos.length} value(s) that name themselves as a stand-in, in a test, a document or a ` +
+          `comment: ${resumir(fracos.map(onde))}`
+        : ''
       const cobertura = naoLidos
         ? ` · this verdict does not cover ${naoLidos} file(s) the scanner could not read whole`
         : ''
 
       if (!achados.length) {
-        // Passed, with a hole named. There is no fourth state and there should
-        // not be one, but "I scanned everything" and "I did not read these N"
-        // are two different claims and the rule was only able to make the first.
-        return naoLidos
-          ? {
-              nota:
-                `${naoLidos} file(s) scanned only in part or not at all — ` +
-                'the verdict does not cover them',
-            }
-          : null
+        // ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A
+        // repository where git tracks nothing has no credential to hide, and the
+        // class leaves the denominator (I4). One where the scanner could not read
+        // everything it tried to read is a different thing entirely: the
+        // measurement failed, and laundering that into `na` is exactly the move
+        // that once took a repository from 9 of 10 to 6 of 6. It goes out as a
+        // broken ruler.
+        //
+        // ONE unread file is enough. Until issue #47 only "read NONE of them" broke
+        // the rule, and "read part of them" passed with a nota: 2 of 28 public
+        // repositories got that pass, one of them over an 18 MB file read in its
+        // first 8 MiB. The scanner now reads every tracked blob whole, so an
+        // unread one is a damaged object database and not a file that is merely
+        // large, and nobody has to choose between the two sentences any more.
+        if (naoLidos > 0) {
+          throw new Error(
+            `could not read ${naoLidos} tracked file(s) whole, and found nothing in the rest: ` +
+              resumir(ilegiveis, 3) +
+              ' — an incomplete scan is not a pass',
+          )
+        }
+        if (varredura.varridos === 0) return na('git tracks no file here')
+        return paraOlhar ? { nota: `${paraOlhar} — not charged; look once` } : null
       }
       return (
-        `${achados.length} credential(s) in tracked files: ${onde.join(' · ')}${resto}${cobertura}` +
-        ' — deleting the line is not enough, what is in history has to be ROTATED'
+        `${achados.length} credential(s) in tracked files: ${resumir(achados.map(onde))}${cobertura}` +
+        ' — deleting the line is not enough, what is in history has to be ROTATED' +
+        (paraOlhar ? ` · not counted, to look at: ${paraOlhar}` : '')
       )
     },
   },
@@ -721,6 +749,14 @@ export const REGRAS = [
      * with a warning instead: hooks, plugin marketplaces, the preview launch
      * file. An accepted setting is pinned in `.rebar-injection-allowlist` by
      * file, pointer and the hash of its value.
+     *
+     * The warning is about the place, and the command in it is judged on its own.
+     * Until 2026-12-24 it was not: a repository whose only file was a session-start
+     * hook that pipes a download into a shell scored 7 of 7 here, exit 0. A command
+     * that runs by itself fails when it downloads a program and runs it, runs text
+     * it decodes, or runs a git or tarball package with no commit pin, wherever a
+     * client starts one: hooks, dev container steps, tasks that start with the
+     * folder, status lines, and the tracked shell script any of them starts.
      */
     checar: (r) => checarAgentConfig(r, { CHAVES_QUE_EXECUTAM, VARIAVEIS_PERIGOSAS }),
   },
@@ -1050,8 +1086,8 @@ function avaliar(dir, filtro, { sugerir = false } = {}) {
 
   // --sugerir-allowlist runs only the rules the allowlist serves: a rule it
   // cannot write a line for would only cost time, and one that breaks on the
-  // target (hardcoded-secret reads the disk, and breaks on an index-only
-  // repository) would withhold every line for nothing.
+  // target (hardcoded-secret does, on a damaged object database) would withhold
+  // every line for nothing.
   const aRodar = filtro
     ? REGRAS.filter((x) => x.id === filtro)
     : sugerir
@@ -1253,7 +1289,36 @@ function imprimir(a) {
   console.log(`  ${passaram} of ${aplicaveis.length}${naS ? `  ·  ${naS} not applicable` : ''}`)
 }
 
+const AJUDA = `rebar-security: known prompt-injection signatures, secrets and switched-off defenses in
+what a repository versions. It runs offline, starts nothing it finds, and writes nothing.
+A pass means "no known signature", never "free of injection".
+
+Usage
+  rebar-security [path ...]     read one repository or several (default: this folder)
+
+Options
+  --rule=<id>            run one rule
+  --heuristics           a failed heuristic also exits 1
+  --json                 the same result as data
+  --sugerir-allowlist    print ready lines for ${NOME_DA_ALLOWLIST}, to edit and review
+  --list-rules           every rule, with its class and level
+  -v, --version          print the version
+  -h, --help             print this
+
+Exit codes
+  0    everything that applies passed
+  1    a rule failed
+  2    not a repository, or a wrong invocation
+  127  a rule broke: a defect of rebar, or a repository git could not read whole`
+
 function principal(argv) {
+  const pergunta = perguntaSemRepositorio(argv)
+  if (pergunta) {
+    if (pergunta === 'ajuda') console.log(AJUDA)
+    else if (pergunta === 'versao') console.log(versaoDoRebar())
+    else console.log(listaDeRegras('rebar-security', REGRAS))
+    return 0
+  }
   const json = argv.includes('--json')
   const heuristicasBarram = argv.includes('--heuristics')
   const regraArg = argv.find((a) => a.startsWith('--rule='))
@@ -1261,10 +1326,11 @@ function principal(argv) {
 
   const sugerir = argv.includes('--sugerir-allowlist')
   const desconhecida = argv.find(
-    (a) => a.startsWith('--') && !/^--(json|heuristics|rule=|sugerir-allowlist$)/.test(a),
+    (a) => a.startsWith('-') && !/^--(json|heuristics|rule=|sugerir-allowlist$)/.test(a),
   )
   if (desconhecida) {
     console.error(`rebar-security: unknown option: ${escaparSaida(desconhecida)}`)
+    console.error('                rebar-security --help lists what it takes')
     process.exit(2)
   }
   if (filtro && !REGRAS.some((x) => x.id === filtro)) {

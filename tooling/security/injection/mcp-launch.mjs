@@ -54,6 +54,7 @@
  * especNpm(espec) -> { remoto, tipo?, fixado?, nome? }
  * mcpRemoteAbaixo(palavra) -> boolean     the word names mcp-remote below 0.1.16 or unversioned
  * palavras(texto) -> string[]
+ * semPrefixo(argv) -> string[] | null    the words after `sudo`, `env X=1`, `timeout 5`, ...
  * `arquivosReferenciados(dir) -> Array<{ caminho, arquivo, servidor }>`
  *   Tracked files a launch names in command or args, resolved from the client's
  *   project folder (and `cwd`). mcp-ansi-escape takes these as candidates.
@@ -708,7 +709,7 @@ const ATRIBUICAO = /^[A-Za-z_][A-Za-z0-9_]*=/
  * one. `env -S` is not stripped here: its next word is a command line to split,
  * which the caller does.
  */
-function semPrefixo(seg) {
+export function semPrefixo(seg) {
   if (!seg.length) return null
   if (ATRIBUICAO.test(seg[0])) {
     let k = 0
