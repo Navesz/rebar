@@ -15,7 +15,15 @@ import { fileURLToPath } from 'node:url'
 
 import { COPIADOS_DO_REBAR } from '../../new/gate/aplicar.mjs'
 import { commitDoRebar } from '../../new/identidade.mjs'
-import { NOME_NO_NPM, construir, empacotar, listar, npm, semComentarios } from './build.mjs'
+import {
+  NOME_NO_NPM,
+  commitDaArvore,
+  construir,
+  empacotar,
+  listar,
+  npm,
+  semComentarios,
+} from './build.mjs'
 
 const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
 const base = mkdtempSync(join(tmpdir(), 'rebar-prove-package-'))
@@ -198,6 +206,33 @@ describe('the npm package', () => {
     if (pacote.commit) assert.deepEqual(c, { sha: pacote.commit, fonte: 'package.json → gitHead' })
     else assert.equal(c.sha, null, 'a tree with changes must not be stamped as a commit')
   })
+})
+
+test('the stamp is the commit of a clean tree, and a tree with a change has none', () => {
+  const dir = join(base, 'tree')
+  mkdirSync(dir)
+  const git = (...a) => {
+    const quem = [
+      '-c',
+      'user.name=x',
+      '-c',
+      'user.email=x@example.invalid',
+      '-c',
+      'core.hooksPath=',
+    ]
+    const r = spawnSync('git', ['-C', dir, ...quem, ...a], { encoding: 'utf8', windowsHide: true })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.trim()
+  }
+  git('init', '-q')
+  writeFileSync(join(dir, 'a.mjs'), 'export {}\n')
+  git('add', '-A')
+  git('commit', '-q', '-m', 'one')
+  assert.equal(commitDaArvore(dir), git('rev-parse', 'HEAD'))
+  writeFileSync(join(dir, 'untracked.mjs'), 'export {}\n')
+  assert.ok(commitDaArvore(dir), 'a file git does not track is refused elsewhere, by name')
+  writeFileSync(join(dir, 'a.mjs'), 'export const a = 1\n')
+  assert.equal(commitDaArvore(dir), null)
 })
 
 describe('the comments leave and nothing else does', () => {

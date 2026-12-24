@@ -191,6 +191,12 @@ const codigo = (r) =>
     .filter(([rel]) => !EXEMPLO.test(rel))
     .map(([rel, texto]) => [rel, semComentarioNemImport(texto)])
 
+/** A tracked `.env` that is not the documentation of one. */
+function ehEnvRastreado(caminho) {
+  const nome = basename(caminho)
+  return /^\.env(\..+)?$/.test(nome) && !EXEMPLO.test(nome)
+}
+
 /** For a file that is not a source — Dockerfile, settings.py, workflow. */
 const corpo = (dir, rel) => {
   const t = ler(dir, rel)
@@ -400,11 +406,7 @@ export const REGRAS = [
      * exists.
      */
     checar: (r) => {
-      const alvos = (r.arquivos || []).filter((a) => {
-        const nome = basename(a)
-        if (!/^\.env(\..+)?$/.test(nome)) return false
-        return !EXEMPLO.test(nome)
-      })
+      const alvos = (r.arquivos || []).filter(ehEnvRastreado)
       if (!alvos.length) return null
       relatar(
         r,
@@ -688,10 +690,12 @@ export const REGRAS = [
       const provas = r.ignorados?.raizesDeProva || []
       const foraDasProvas = (a) => !provas.some((p) => a.caminho.startsWith(p))
       // The scanner has a rule for a whole `.env`, because the hook has no other. Here
-      // `env-committed` says it, and saying it twice made one file two failures.
+      // `env-committed` says it, and saying it twice made one file two failures. ONLY the
+      // ones that rule names: the scanner does not open a file it judges by its name, and
+      // the two disagree about `.env.example.local`. Dropped here, nobody would charge it.
       const achados = doAlvo(varredura.achados)
         .filter(foraDasProvas)
-        .filter((a) => a.regra !== 'env-committed')
+        .filter((a) => !(a.regra === 'env-committed' && ehEnvRastreado(a.caminho)))
       const fracos = doAlvo(varredura.fracos).filter(foraDasProvas)
 
       // Location and rule NAME, never the matched text. The scanner already
@@ -1451,7 +1455,7 @@ export const OPCOES = [
 ]
 
 const AJUDA = `rebar-security: known prompt-injection signatures, secrets and switched-off defenses in
-what a repository versions. It runs offline, starts nothing it finds, and writes nothing.
+what a repository versions. It runs offline, starts nothing it finds, and writes nothing in it.
 A pass means "no known signature", never "free of injection".
 
 Usage

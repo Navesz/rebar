@@ -15,7 +15,7 @@
 //   node tooling/scoreboard.mjs --verificar  recomputes in memory, exits 1 when
 //                                            the file on disk is stale
 //
-// It runs the program, with colour and at 100 columns, and hands the BYTES IT
+// It runs the program, with colour and at 80 columns, and hands the BYTES IT
 // PRINTED to tooling/report/svg.mjs. Until 2026-12-24 this file read `--json` and
 // laid the lines out itself, so the picture was a second drawing of the same data,
 // one step away from the drift above. `--all`, because a repository that passes
@@ -39,7 +39,7 @@ export function rodar(raiz = RAIZ) {
   const r = spawnSync(process.execPath, [CHECKER, '--all', '.'], {
     cwd: raiz,
     encoding: 'utf8',
-    env: { ...env, FORCE_COLOR: '1', COLUMNS: '100' },
+    env: { ...env, FORCE_COLOR: '1', COLUMNS: '80' },
     windowsHide: true,
   })
   // Exit 1 is a legitimate scoreboard: something failed, and the image has to show

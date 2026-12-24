@@ -87,10 +87,21 @@ export function empacotar(dir) {
   return join(fora, saida.trim().split('\n').pop())
 }
 
-function git(...args) {
-  const r = spawnSync('git', ['-C', RAIZ, ...args], { encoding: 'utf8', windowsHide: true })
+const git = (...args) => gitEm(RAIZ, ...args)
+function gitEm(raiz, ...args) {
+  const r = spawnSync('git', ['-C', raiz, ...args], { encoding: 'utf8', windowsHide: true })
   if (r.status !== 0) throw new Error(`git ${args[0]}: ${r.stderr.trim()}`)
   return r.stdout.trim()
+}
+
+/**
+ * The commit a tree IS, or null when a tracked file differs from it. The stamp says the
+ * code is that commit, so a tree with changes goes without one, and `rebar new` from it
+ * writes the marker that fails loudly instead of a wrong pin.
+ */
+export function commitDaArvore(raiz = RAIZ) {
+  if (gitEm(raiz, 'status', '--porcelain', '--untracked-files=no')) return null
+  return gitEm(raiz, 'rev-parse', '--verify', 'HEAD^{commit}')
 }
 
 // ─────────────────────────────────────────────────────────── the comments
@@ -189,11 +200,7 @@ function manifesto(commit) {
  */
 export async function construir(destino) {
   if (existsSync(destino)) throw new Error(`${destino} already exists`)
-  // The stamp says the code IS that commit. A tree with changes goes without one, and
-  // `rebar new` from it writes the marker that fails loudly instead of a wrong pin.
-  const commit = git('status', '--porcelain', '--untracked-files=no')
-    ? null
-    : git('rev-parse', '--verify', 'HEAD^{commit}')
+  const commit = commitDaArvore()
   const arquivos = listar(RAIZ)
     .files.map((f) => f.path)
     .filter((p) => p !== 'package.json' && !FORA.test(p))

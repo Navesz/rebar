@@ -4015,7 +4015,7 @@ export function perguntaSemRepositorio(args) {
 }
 
 const AJUDA = `rebar: checks that a repository has its engineering basics and that they are enforced.
-It reads the files git tracks and writes nothing.
+It reads the files git tracks and writes nothing in it.
 
 Usage
   rebar [path ...]              check one repository or several (default: this folder)
