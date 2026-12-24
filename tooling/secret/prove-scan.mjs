@@ -1088,6 +1088,9 @@ describe(
       assert.deepEqual(await acusados(emOrdem), [])
       const fora = { 'a.md': 'ghp_' + passo(7), 'b.yml': 'k: sk-' + 'proj-' + passo(7) + passo(5) }
       assert.deepEqual(await acusados(fora), Object.keys(fora).sort())
+      // Half of it in order is a run inside a key, and not the alphabet drawn as one.
+      const meio = { 'a.md': 'ghp_' + letras.slice(0, 18) + passo(7).slice(18) }
+      assert.deepEqual(await acusados(meio), ['a.md'])
     })
 
     test('WARNS · FAKE in front, and the password of every manual, in a test and nowhere else', async () => {
