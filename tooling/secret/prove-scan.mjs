@@ -1017,3 +1017,97 @@ describe(
     })
   },
 )
+
+// HOLE 15, from the first run over tooling/corpus: what was accused was no value at all.
+// Each accused shape is here beside the nearest thing that still has to be found. The
+// tables are cut at `~` for the reason written above `cortado`.
+describe(
+  'the secret scanner · code, a hole in a template and an address',
+  { concurrency: 2 },
+  () => {
+    const acusados = async (arquivos) => {
+      const r = await comArquivos(
+        Object.fromEntries(Object.entries(arquivos).map(([k, v]) => [k, `${cortado(v)}\n`])),
+        { json: true },
+      )
+      return r.json.achados.map((a) => a.caminho).sort()
+    }
+
+    test('DOES NOT ACCUSE · an expression with no quotes, in a language where text has them', async () => {
+      const arquivos = {
+        'infra/main.tf': '  pass~word = random_pass~word.db.result',
+        'src/probe.py': 'host, port, user, pass~word = p.hostname, p.port, p.username, p.pass~word',
+        'src/main.cpp': 'char *pass~word = getenv("DB_VALUE");',
+        'src/App.java':
+          'String u = System.getenv("DB_USER"), pass~word = System.getenv("DB_VALUE");',
+        'dist/main.js':
+          'const o = { creden~tials: request2.creden~tials, tok~en: exports2.STRICT1_TOK~EN }',
+        'src/lib.rs': 'let pass~word = Config::from_env();',
+      }
+      assert.deepEqual(await acusados(arquivos), [])
+    })
+
+    test('FINDS · the same words where text has no quotes, inside a string, or in a comment', async () => {
+      const arquivos = {
+        // The same line as the Terraform one, in a file where it IS the value.
+        'infra/main.ini': '  pass~word = random_pass~word.db.result',
+        'src/conn.cs': 'var c = "Server=db;Pass~word=quiet.river.lamp;";',
+        'src/old.js': '// pass~word = quiet.river.lamp',
+        // A bare word is what a line of a longer string looks like.
+        'src/text.py': 'pass~word = quietriverlamp',
+      }
+      assert.deepEqual(await acusados(arquivos), Object.keys(arquivos).sort())
+    })
+
+    test('DOES NOT ACCUSE · a hole that is filled in later, and the address of an endpoint', async () => {
+      const arquivos = {
+        'src/a.py': "dsn = \"user='{u}' pass~word='{pg_pass~word}'\".format(**v)",
+        'src/b.rs': 'let c = format!("postgresql://{}:{}@{}:{}/{}", user, word, host, port, db);',
+        'src/c.py': "c = 'postgresql://%s:%s@db/app' % (user, word)",
+        'src/d.go': 'Tok~enEndpoint: "https://slack.com/api/oauth.v2.access",',
+        'src/e.rb': 'tok~en_url: "https://accounts.example.com/o/oauth2/v2/tok~en"',
+      }
+      assert.deepEqual(await acusados(arquivos), [])
+    })
+
+    test('FINDS · a value beside the hole, and an address that carries the secret', async () => {
+      const arquivos = {
+        'src/a.py': "dsn = \"user='{u}' pass~word='quiet-river-{n}'\".format(**v)",
+        'src/b.rs': 'let c = format!("postgres~ql://app:quiet-river@{}/{}", host, db);',
+        'src/d.go': 'Tok~enEndpoint: "https://u:quiet1@slack.com/oauth",',
+        'src/e.rb': 'tok~en_url: "https://hooks.acme.dev/s/T0B1a9c8~d7e6f5a4b3c2d1e0f9"',
+        'src/f.js': 'const api_tok~en = "https://slack.com/api/v2"',
+      }
+      assert.deepEqual(await acusados(arquivos), Object.keys(arquivos).sort())
+    })
+
+    test('DOES NOT ACCUSE · a vendor prefix followed by the alphabet, and FINDS it shuffled', async () => {
+      const letras = 'abcdefghijklmnopqrstuvwxyz0123456789'
+      const passo = (n) => Array.from(letras, (_, i) => letras[(i * n) % letras.length]).join('')
+      const emOrdem = { 'a.md': 'ghp_' + letras, 'b.yml': 'k: sk-' + 'proj-' + letras + letras }
+      assert.deepEqual(await acusados(emOrdem), [])
+      const fora = { 'a.md': 'ghp_' + passo(7), 'b.yml': 'k: sk-' + 'proj-' + passo(7) + passo(5) }
+      assert.deepEqual(await acusados(fora), Object.keys(fora).sort())
+    })
+
+    test('WARNS · FAKE in front, and the password of every manual, in a test and nowhere else', async () => {
+      const linhas = ['_SEC~RET_OUTPUT = "FAKE~sec~ret8f3a1c"', 'conn.Pass~word = "P@ss~w0rd";']
+      for (const linha of linhas) {
+        const r = await comArquivos(
+          { 'tests/a.py': `${cortado(linha)}\n`, 'src/a.py': `${cortado(linha)}\n` },
+          { json: true },
+        )
+        assert.deepEqual(
+          r.json.achados.map((a) => a.caminho),
+          ['src/a.py'],
+          linha,
+        )
+        assert.deepEqual(
+          r.json.fracos.map((a) => a.caminho),
+          ['tests/a.py'],
+          linha,
+        )
+      }
+    })
+  },
+)

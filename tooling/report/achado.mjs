@@ -43,8 +43,9 @@ export class Achado {
   constructor(lugar, texto, frase) {
     const onde = typeof lugar === 'string' ? { caminho: lugar } : (lugar ?? {})
     this.caminho = onde.caminho ?? null
-    this.linha = onde.linha ?? null
-    this.coluna = onde.coluna ?? null
+    // The secret scanner says line 0 of a file it judges by its name.
+    this.linha = onde.linha || null
+    this.coluna = onde.coluna || null
     this.commit = onde.commit ?? null
     this.falta = onde.falta === true
     this.texto = texto

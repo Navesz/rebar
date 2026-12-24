@@ -1,0 +1,7 @@
+{
+  "rule": "env-example",
+  "pass": {
+    "estado": "na"
+  },
+  "why": "Measured on 2026-12-24 on the corpus: anthropics/claude-code-action, anthropics/claude-code, openai/codex-action and google-github-actions/run-gemini-cli were all charged for GITHUB_EVENT_PATH, GITHUB_REPOSITORY, RUNNER_TEMP and the like. The runner sets those on every job, so nobody writes them in a .env.example. Not applicable and not passed: nothing is left to document. Both trees read GITHUB_EVENT_PATH; the fail side reads GITHUB_CLIENT_ID next to it instead of RUNNER_TEMP. Whoever exempts the prefix GITHUB_ instead of the documented names makes the fail side green, and an OAuth app whose client id and secret live under that prefix is exactly what the file exists to document."
+}

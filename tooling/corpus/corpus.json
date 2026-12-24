@@ -1,0 +1,1301 @@
+{
+  "depth": 2,
+  "repositories": [
+    {
+      "repo": "sindresorhus/ky",
+      "commit": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+      "why": "A TypeScript library whose first run here was 8 false credentials.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "ci-gates",
+            "tests",
+            "typecheck",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": [
+            "production-url"
+          ],
+          "failed": [
+            "dependabot"
+          ],
+          "not-applicable": [
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "hardcoded-secret"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "simonw/llm",
+      "commit": "57caccaf48cd7cac0db6b8c20d38d2d24bb1e077",
+      "why": "Python: most engineering rules must say they do not apply.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "warned": [
+            "notice"
+          ],
+          "failed": [
+            "editorconfig"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "anthropics/claude-code-action",
+      "commit": "d5bb3f4e60fb9de377ffdd760488cd5aaa44232a",
+      "why": "An agent in CI, with tests full of made-up credentials.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "ci-gates",
+            "tests",
+            "typecheck",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": [
+            "production-url"
+          ],
+          "failed": [
+            "editorconfig",
+            "dependabot",
+            "env-example"
+          ],
+          "not-applicable": [
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "control-bytes",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-config-exec",
+            "agent-bypass-invocation",
+            "ai-workflow-untrusted-input"
+          ],
+          "failed": [
+            "hardcoded-secret",
+            "hidden-unicode",
+            "mcp-server-launch"
+          ],
+          "not-applicable": [
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "anthropics/claude-code",
+      "commit": "ff48a07d3757af172f872b73df0d97143f0330d9",
+      "why": "Plugins, hooks and commands for an agent, all honest.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": [
+            "production-url"
+          ],
+          "failed": [
+            "editorconfig",
+            "env-example"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hardcoded-secret",
+            "control-bytes",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-config-exec",
+            "agent-bypass-invocation",
+            "ai-workflow-untrusted-input"
+          ],
+          "failed": [
+            "hidden-unicode"
+          ],
+          "not-applicable": [
+            "mcp-server-launch",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "anthropics/skills",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "why": "Skills: long instruction files and Python scripts beside them.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": [
+            "editorconfig",
+            "ci",
+            "tests",
+            "license"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "hardcoded-secret"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "openai/codex-action",
+      "commit": "72a8252ca7bc8723ad872daa57b92783c378dc11",
+      "why": "An agent CLI started from an Action.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "ci-gates",
+            "tests",
+            "typecheck",
+            "license",
+            "readme",
+            "notice",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": [
+            "editorconfig",
+            "dependabot",
+            "formatter",
+            "env-example"
+          ],
+          "not-applicable": [
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-bypass-invocation"
+          ],
+          "not-applicable": [
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "google-github-actions/run-gemini-cli",
+      "commit": "9cf9fde495d46c76c738de06b5dcbc322260e65b",
+      "why": "Example workflows that hand issues to an agent.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": [
+            "notice",
+            "production-url"
+          ],
+          "failed": [
+            "editorconfig",
+            "typecheck",
+            "env-example"
+          ],
+          "not-applicable": [
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-bypass-invocation",
+            "ai-workflow-untrusted-input"
+          ],
+          "not-applicable": [
+            "agent-config-exec",
+            "mcp-server-launch",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "microsoft/playwright-mcp",
+      "commit": "5c51bcf7ed3e6125c0980dffa02faf5257677779",
+      "why": "An MCP server, and configuration for every client.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "warned": [
+            "notice"
+          ],
+          "failed": [
+            "editorconfig",
+            "typecheck",
+            "formatter",
+            "env-example"
+          ],
+          "not-applicable": [
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-config-exec",
+            "agent-bypass-invocation",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "failed": [
+            "hardcoded-secret"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "github/spec-kit",
+      "commit": "571736d35db0f0611f2faf90bc0703f2eb632670",
+      "why": "Templates that write instruction files for many agents.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "raw-hex",
+            "single-language"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "control-bytes",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "hardcoded-secret",
+            "agent-config-exec",
+            "agent-bypass-invocation"
+          ],
+          "failed": [
+            "hidden-unicode"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "PatrickJS/awesome-cursorrules",
+      "commit": "b044f956f021b6e8877f16781bcfc466a6a120e9",
+      "why": "Hundreds of rule files written by strangers.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "ci-gates",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": [
+            "production-url"
+          ],
+          "failed": [
+            "editorconfig",
+            "dependabot",
+            "formatter",
+            "env-example"
+          ],
+          "not-applicable": [
+            "typecheck",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "hardcoded-secret"
+          ],
+          "not-applicable": [
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "devcontainers/templates",
+      "commit": "39b7d06eca025291ec630e8378b6ea916ab56811",
+      "why": "Dev containers: commands that run when a folder opens.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "dependabot",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": [
+            "typecheck",
+            "formatter"
+          ],
+          "not-applicable": [
+            "ci-gates",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-config-exec"
+          ],
+          "failed": [
+            "env-committed",
+            "hardcoded-secret"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "agentsmd/agents.md",
+      "commit": "d001185d792eb6402a58e4cbef1c228b309ec25d",
+      "why": "The site of the AGENTS.md format, a Next.js project.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "raw-hex",
+            "single-language"
+          ],
+          "warned": [
+            "production-url"
+          ],
+          "failed": [
+            "editorconfig",
+            "dependabot",
+            "ci",
+            "tests",
+            "typecheck",
+            "formatter",
+            "env-example"
+          ],
+          "not-applicable": [
+            "ci-gates",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "expressjs/cors",
+      "commit": "5317ebe670db2aaebc1d496eb5d33493deefb3ed",
+      "why": "Plain JavaScript with old conventions.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": [
+            "editorconfig",
+            "formatter"
+          ],
+          "not-applicable": [
+            "typecheck",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "unjs/ofetch",
+      "commit": "1dbc37fd1ceab832fc7c90cad81b1091c95ba563",
+      "why": "TypeScript with a formatter and types checked by other names.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": [
+            "production-url"
+          ],
+          "failed": [
+            "typecheck"
+          ],
+          "not-applicable": [
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "BrasilAPI/BrasilAPI",
+      "commit": "0c229b4e56d0c8f789e1162b6a71d6ea1d54fc8b",
+      "why": "A Brazilian Next.js API: phones, e-mails and Portuguese.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "ci-gates",
+            "tests",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone"
+          ],
+          "warned": [
+            "production-url",
+            "single-language"
+          ],
+          "failed": [
+            "dependabot",
+            "env-example",
+            "hooks-executable"
+          ],
+          "not-applicable": [
+            "typecheck",
+            "notice",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-config-exec"
+          ],
+          "failed": [
+            "hardcoded-secret",
+            "hidden-unicode"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "pallets/click",
+      "commit": "656c391b60c93f2cb052967f7e9c66a8d678900d",
+      "why": "Python, with documentation in reStructuredText.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-config-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "linuxscout/pyarabic",
+      "commit": "19d18467235a20c1b7ef45adc37b18401bf508c1",
+      "why": "Arabic text in code: joiners and right-to-left marks.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": [
+            "editorconfig"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "failed": [
+            "hidden-unicode"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "indic-transliteration/indic_transliteration_py",
+      "commit": "19ab606bb483e7268ed66750a4f36cb930bc40f8",
+      "why": "Indic scripts, where words need invisible joiners.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "raw-hex",
+            "single-language"
+          ],
+          "failed": [
+            "editorconfig"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "control-bytes",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "hidden-unicode",
+            "agent-bypass-invocation"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "charmbracelet/glow",
+      "commit": "6ede681f674bf55802295860dd53cd43cdbfb50e",
+      "why": "Go, a terminal program with escape codes on purpose.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "indirect-exec-change",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "sharkdp/bat",
+      "commit": "61398f0338a76f4d0295ef0abe0b326b514322a9",
+      "why": "Rust, submodules, and fixtures in odd encodings.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "notice",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "raw-hex",
+            "single-language"
+          ],
+          "failed": [
+            "editorconfig"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "disabled-defense",
+            "hardcoded-secret",
+            "agent-config-exec",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": [
+            "agent-bypass-invocation"
+          ],
+          "failed": [
+            "env-committed",
+            "hidden-unicode",
+            "control-bytes"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    }
+  ]
+}

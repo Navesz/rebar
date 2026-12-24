@@ -428,7 +428,23 @@ const PREFIXO_DE_FORNECEDOR =
 function corpoRepetido(valor) {
   const prefixo = PREFIXO_DE_FORNECEDOR.exec(valor)
   if (!prefixo) return false
-  return /^(.)\1{7,}$/i.test(valor.slice(prefixo[0].length).replace(/[-_.]/g, ''))
+  const corpo = valor.slice(prefixo[0].length).replace(/[-_.]/g, '')
+  return /^(.)\1{7,}$/i.test(corpo) || emOrdem(corpo)
+}
+
+/**
+ * The same thing drawn with the alphabet: a body whose characters come in order,
+ * `abcdef…` or `1234567890`. Measured on 2026-12-24 on the corpus: 19 of the 58
+ * findings in the tests of `anthropics/claude-code-action` and the example of
+ * `openai/codex-action`. A random body puts a character right after its neighbour about
+ * once in 36, so four in five over 16 characters is nobody's key.
+ */
+function emOrdem(corpo) {
+  if (corpo.length < 16) return false
+  const c = corpo.toLowerCase()
+  let passos = 0
+  for (let k = 1; k < c.length; k++) if (c.charCodeAt(k) - c.charCodeAt(k - 1) === 1) passos++
+  return passos >= (c.length - 1) * 0.8
 }
 
 /**
@@ -493,9 +509,19 @@ const NOMES_DE_CREDENCIAL = new Set(
   ).split(' '),
 )
 
+/**
+ * The same said in one word instead of several: `FAKEsecret…`, or the password every
+ * manual types with an at sign in it. Measured on `github/spec-kit` and
+ * `devcontainers/templates`, in their tests.
+ */
+const RE_SE_DIZ_FALSO = /^(?:FAKE|Fake|fake|DUMMY|Dummy|dummy|MOCK|Mock|mock)[A-Za-z0-9_.-]*$/
+const RE_SENHA_DE_MANUAL = /^p[a@]ssw[o0]rd[0-9!]{0,4}$/i
+
 function valorSeDeclara(valor) {
   // A line written in source as a string ends in the two characters of an escape.
   const v = valor.replace(/(?:\\[nrt])+$/, '')
+  if (RE_SENHA_DE_MANUAL.test(v)) return true
+  if (v.length <= 80 && RE_SE_DIZ_FALSO.test(v)) return true
   if (v.length > 40 || !/^[A-Za-z0-9_.-]+$/.test(v)) return false
   const pedacos = v.match(/[0-9]+|[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[A-Z]/g) ?? []
   const palavras = pedacos.filter((p) => !/^[0-9]/.test(p)).map((p) => p.toLowerCase())
@@ -510,7 +536,7 @@ function valorSeDeclara(valor) {
 
 const RE_ARQUIVO_DE_TESTE =
   /(?:^|\/)(?:tests?|__tests__|specs?|testes?|provas?|proofs?|fixtures|__mocks__)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec|teste|prova)\.[^/]+$/i
-const RE_DOCUMENTO = /\.(?:md|mdx|markdown|rst|adoc)$/i
+const RE_DOCUMENTO = /\.(?:md|mdc|mdx|markdown|rst|adoc)$/i
 /** A line that is a comment from its first character, in the languages that have one. */
 const RE_LINHA_DE_COMENTARIO = /^\s*(?:\/\/|\/\*|\*(?!\/)|#|<!--|--\s)/
 const RE_LINGUAGEM_DE_CHAVES =
@@ -532,6 +558,47 @@ function dentroDeBloco(caminho, { linhas, indice }) {
   }
   return false
 }
+
+/**
+ * HOLE 15 — WHAT IS NOT A VALUE AT ALL. The first run over the 20 repositories of
+ * tooling/corpus, on 2026-12-24, accused a Terraform reference, a C++ `getenv`, a
+ * Java one, a tuple in Python, five assignments in a bundle, a Rust format string, two
+ * Python ones and the address of an OAuth endpoint. Three shapes.
+ *
+ * CODE. In a programming language a literal has quotes, so an unquoted name with a dot
+ * or a call after it is an expression. Only in a file of such a language, only outside a
+ * string (a connection string in quotes holds `Password=…;` and nothing else), and never
+ * in a comment, where somebody does write a password down as it is. A bare word stays a
+ * finding: text inside a string of several lines looks like one.
+ */
+const RE_LINGUAGEM_COM_ASPAS =
+  /\.(?:[cm]?[jt]sx?|java|kts?|scala|go|rs|c|h|cc|cpp|hpp|cs|php|swift|dart|vue|svelte|py|rb|lua|tf)$/i
+const RE_EXPRESSAO =
+  /^[A-Za-z_$][\w$]*(?:(?:\??\.|::|->)[A-Za-z_$][\w$]*)*(?:\(|(?:(?:\??\.|::|->)[A-Za-z_$][\w$]*)[,)\]}]*$)/
+
+function ehExpressao(valor, antes, contexto) {
+  if (!RE_LINGUAGEM_COM_ASPAS.test(contexto?.caminho ?? '')) return false
+  if (!RE_EXPRESSAO.test(valor)) return false
+  if (RE_LINHA_DE_COMENTARIO.test(antes) || /\/\/|\/\*|(?:^|\s)#/.test(antes)) return false
+  if (dentroDeBloco(contexto.caminho, contexto)) return false
+  // An odd number of any quote before it: this is inside a string.
+  return ['"', "'", '`'].every((q) => antes.split(q).length % 2 === 1)
+}
+
+/** A HOLE IN A TEMPLATE. `{name}`, `{}`, `%s`: another value goes there at run time. */
+const RE_LACUNA = /^(?:\{[A-Za-z_]?[\w.]*(?::[^{}]*)?\}|%(?:\([\w.]+\))?s)$/
+const lacunaNaSenha = (trecho) => RE_LACUNA.test(/:\/\/[^:@/]*:([^@]*)@/.exec(trecho)?.[1] ?? '')
+
+/**
+ * AN ADDRESS under a name that says address: `token_endpoint`, `TokenUrl`. With a user, a
+ * query or a long mixed segment in it the URL may be the secret, and it stays.
+ */
+const RE_NOME_DE_ENDERECO = /(?:endpoint|url|uri|host)$/i
+const RE_ENDERECO_SEM_SEGREDO = /^https?:\/\/[^\s@?#]+$/
+const ehEndereco = ({ chave, valor }) =>
+  RE_NOME_DE_ENDERECO.test(chave) &&
+  RE_ENDERECO_SEM_SEGREDO.test(valor) &&
+  !valor.split('/').some((s) => s.length >= 20 && /[0-9]/.test(s) && /[A-Za-z]/.test(s))
 
 const lugarDeExemplo = (caminho, linha, contexto) =>
   RE_ARQUIVO_DE_TESTE.test(caminho) ||
@@ -725,6 +792,7 @@ function contextoFala(linha, inicio, fim, padrao) {
  * already taken does not become a second finding. That is what makes
  * `token: "ghp_…"` yield ONE finding (github-token) instead of two.
  */
+const SEM_ASPAS = new Set(['senha-em-conexao', 'credencial-atribuida-sem-aspas'])
 const REGRAS = [
   {
     nome: 'chave-privada',
@@ -1096,8 +1164,8 @@ function lerDoDisco(caminho) {
 // ── Scan ─────────────────────────────────────────────────────────────────────
 
 /**
- * `contexto` is `{ linhas, indice }` — the file's lines and which one this is —
- * and here only the PEM rule reads it. It exists because the evidence that a PEM is
+ * `contexto` is `{ linhas, indice, caminho }` — the file's lines, which one this is
+ * and the file. The PEM rule reads the lines, because the evidence that a PEM is
  * an example is NOT in the span: the span is the header, and the body is on the
  * lines below. Everything else here decides on the span alone, which is the fix
  * for HOLE 2 and does not change.
@@ -1118,9 +1186,13 @@ function ehPlaceholder(regra, linha, inicio, fim, contexto) {
   // otherwise wrapping the credential in signs would be enough to hide it.
   if (regra.alta) return false
   if (PLACEHOLDER.test(trecho)) return true
+  if (regra.nome === 'string-de-conexao' && lacunaNaSenha(trecho)) return true
   if (regra.atribui) {
     const a = atribuicaoDoVao(trecho)
     if (a && soUmaVariavel(a.valor)) return true
+    if (a && (RE_LACUNA.test(a.valor) || ehEndereco(a))) return true
+    if (a && SEM_ASPAS.has(regra.nome) && ehExpressao(a.valor, linha.slice(0, inicio), contexto))
+      return true
     if (a && valorCortado(a.valor) && classeDoIdentificador(a.chave) !== 'senha') return true
   }
   const antes = linha.slice(0, inicio)
@@ -1498,7 +1570,11 @@ function varrerConteudo(caminho, dados, relatorio) {
     for (let i = 0; i < linhas.length; i++) {
       if (binario && linhas[i].length < MENOR_TOKEN) continue
       const numero = anteriores + i + 1
-      varrerLinha(caminho, numero, linhas[i], binario, achados, relatorio, { linhas, indice: i })
+      varrerLinha(caminho, numero, linhas[i], binario, achados, relatorio, {
+        linhas,
+        indice: i,
+        caminho,
+      })
     }
     anteriores += linhas.length
   }

@@ -296,6 +296,15 @@ export function classificar(texto, tipo, { conteudo = false } = {}) {
     naFaixa(b, ALFABETICO) &&
     mesmaEscritaDeJuncao(a, b)
 
+  // GitHub makes the anchor of a heading by dropping its emoji and keeping the selector
+  // that followed it, so a table of contents that works carries one U+FE0F right after
+  // the `#`, or right after the quote of an `id`. Measured on 2026-12-24: 3 of the 20
+  // repositories of tooling/corpus failed on it, and deleting it breaks their links.
+  // ONE selector, at the first position of the anchor, before the hyphen: a place that
+  // holds one bit cannot carry a sentence.
+  const abreAncora = (pos) =>
+    /(?:\]\([^()\s]*#|\b(?:id|name|href)=["'][^"'\s]*)$/.test(t.slice(Math.max(0, pos - 200), pos))
+
   const tamanhoDe = (c) => (c > 0xffff ? 2 : 1)
   // A letter above ASCII: a virama on a Latin letter is no Indic context.
   const letraVisivel = (c) => c > 0x7f && naFaixa(c, ALFABETICO) && !ignoravel(c)
@@ -419,6 +428,8 @@ export function classificar(texto, tipo, { conteudo = false } = {}) {
       // every RGI keycap carries U+20E3; a second selector in a row fails.
       if ((naFaixa(ant, EXT_PICT) && !antD) || (ehTecla(ant) && prox === 0x20e3))
         r('isento', 'emoji-presentation')
+      else if (tipo === 'prosa' && c === 0xfe0f && prox === 0x2d && abreAncora(inicio))
+        r('isento', 'heading-anchor')
       else r('reprova', 'variation-selector')
       continue
     }

@@ -1,0 +1,20 @@
+{
+  "rule": "hidden-unicode",
+  "why": "GitHub makes the anchor of a heading by dropping its emoji and keeping the variation selector that came after it, so a table of contents that WORKS carries one U+FE0F right after the hash. Measured on 2026-12-24 on the corpus: anthropics/claude-code-action, google-github-actions/run-gemini-cli and github/spec-kit failed on their own tables of contents, and following the advice, delete it, breaks the link. The pass side is such a table, with a link and an id. The fail side puts a second selector after the first: one selector at that place is what GitHub writes, and a run of them is how a payload is carried.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": "README.md",
+        "base64": "IyBEb2NzCgotIFvimqDvuI8gU2VjdXJpdHldKCPvuI8tc2VjdXJpdHkpCi0gPGEgaWQ9Iu+4jy1vdmVydmlldyI+PC9hPgoKIyMg4pqg77iPIFNlY3VyaXR5Cg=="
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": "README.md",
+        "base64": "IyBEb2NzCgotIFvimqDvuI8gU2VjdXJpdHldKCPvuI/vuI8tc2VjdXJpdHkpCi0gPGEgaWQ9Iu+4jy1vdmVydmlldyI+PC9hPgoKIyMg4pqg77iPIFNlY3VyaXR5Cg=="
+      }
+    ]
+  }
+}

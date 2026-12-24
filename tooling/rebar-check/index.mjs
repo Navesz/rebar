@@ -206,10 +206,33 @@ const IGNORAR = /(^|\/)(node_modules|dist|build|\.next|out|coverage|vendor)\//
  *
  * The list is short on purpose, and each name is here because it is produced by
  * whoever RUNS the program (terminal, CI runner, toolchain) and not by whoever
- * configures it. Platform names (GITHUB_*, VERCEL_*) did not get in because
- * they appeared in none of the 11 — a list larger than the measurement is guesswork.
+ * configures it. Platform names stayed out while they appeared in none of the 11 — a
+ * list larger than the measurement is guesswork — and the ones that got in later say
+ * below where they were measured.
  */
-const ENV_DO_AMBIENTE = new Set(['CI', 'NO_COLOR', 'FORCE_COLOR', 'NODE_ENV'])
+const ENV_DO_AMBIENTE = new Set([
+  'CI',
+  'NO_COLOR',
+  'FORCE_COLOR',
+  'NODE_ENV',
+  // The operating system and the desktop. Measured on `anthropics/claude-code-action`.
+  'HOME',
+  'XDG_CONFIG_HOME',
+  // What a GitHub runner sets by itself: the names in GitHub's list of default variables,
+  // and not the prefix, because `GITHUB_ID`, `GITHUB_SECRET` and `GITHUB_TOKEN` are
+  // what a person fills in. The list above stayed without them while no repository
+  // measured had read one; on 2026-12-24 four of the 20 in tooling/corpus did.
+  ...(
+    'ACTION ACTION_PATH ACTION_REPOSITORY ACTIONS ACTOR ACTOR_ID API_URL BASE_REF ENV EVENT_NAME ' +
+    'EVENT_PATH GRAPHQL_URL HEAD_REF JOB OUTPUT PATH REF REF_NAME REF_PROTECTED REF_TYPE ' +
+    'REPOSITORY REPOSITORY_ID REPOSITORY_OWNER REPOSITORY_OWNER_ID RETENTION_DAYS RUN_ATTEMPT ' +
+    'RUN_ID RUN_NUMBER SERVER_URL SHA STEP_SUMMARY TRIGGERING_ACTOR WORKFLOW WORKFLOW_REF ' +
+    'WORKFLOW_SHA WORKSPACE'
+  )
+    .split(' ')
+    .map((nome) => `GITHUB_${nome}`),
+  ...'ARCH DEBUG ENVIRONMENT NAME OS TEMP TOOL_CACHE'.split(' ').map((nome) => `RUNNER_${nome}`),
+])
 
 /**
  * Constants the BUNDLER writes, not variables the environment gives — and only
@@ -1730,6 +1753,15 @@ function escritasDeEnv(r, nomes) {
   // `r.fontes` is production only — `fontes()` already sent the tests to
   // `fontesTeste`, and they stay out here for the reason in the header.
   for (const [, texto] of r.fontes) if (varrer(texto)) return achadas
+  // AN ACTION HANDS ITS CODE THE ENVIRONMENT. `action.yml` maps each input to the name
+  // the code reads, so nobody fills those in. Measured on 2026-12-24 on
+  // `anthropics/claude-code-action`: 101 accused names, most of them mapped there. Only
+  // `action.yml` and never a workflow: a workflow that sets DATABASE_URL for its tests
+  // says nothing about who sets it on a laptop.
+  for (const rel of r.arquivos.filter((a) => /(?:^|\/)action\.ya?ml$/.test(a)))
+    for (const [, nome] of (ler(r.dir, rel) ?? '').matchAll(/^\s+([A-Z][A-Z0-9_]*):(?:\s|$)/gm))
+      if (pendentes.has(nome)) achadas.add(nome)
+  if (achadas.size === pendentes.size) return achadas
   for (const rel of r.arquivos) {
     if (!EXT_ESCRITA_DE_ENV.test(rel) || IGNORAR.test(rel) || CODIGO.test(rel)) continue
     if (ehTeste(rel)) continue
@@ -3809,6 +3841,9 @@ export function lerRepo(dir) {
   // a monorepo — see `documentadaPara`.
   const varsEnv = new Map()
   for (const [caminho, t] of fs_) {
+    // An example reads what ITS reader has: `unjs/ofetch` was accused of the token in
+    // `examples/headers.mjs`, which nobody who runs or builds the library ever sets.
+    if (/(?:^|\/)examples?\//i.test(caminho)) continue
     for (const [, espaco, nome] of semComentario(t).matchAll(
       /(process|import\.meta)\.env\.([A-Z][A-Z0-9_]*)/g,
     )) {

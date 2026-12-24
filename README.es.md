@@ -10,7 +10,7 @@
 [![verificar](https://github.com/Navesz/rebar/actions/workflows/verificar.yml/badge.svg)](https://github.com/Navesz/rebar/actions/workflows/verificar.yml)
 [![Licencia](https://img.shields.io/github/license/Navesz/rebar)](LICENSE)
 [![Reglas](https://img.shields.io/badge/reglas-40-blue)](#qué-verifica)
-[![Compuerta](https://img.shields.io/badge/compuerta-29%20pasos-blue)](#la-compuerta)
+[![Compuerta](https://img.shields.io/badge/compuerta-32%20pasos-blue)](#la-compuerta)
 [![Estado](https://img.shields.io/badge/estado-alfa-orange)](ESTADO.md)
 
 [Read in English](README.md) · [Leia em português](README.pt-BR.md) ·
@@ -184,9 +184,9 @@ El verificador es una de las capas, no la única.
 | **N4s** | ruleset con check obligatorio | **el servidor** |
 
 `npm run verify` **no es una capa nueva**: es la secuencia que ejecuta el N4 y que se ejecuta
-antes que él, hoy con <!--n verify.passos-->29<!--/n--> pasos.
+antes que él, hoy con <!--n verify.passos-->32<!--/n--> pasos.
 
-En orden: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
+En orden: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
 
 El N4s existe porque todo lo que está debajo vive en un archivo que el agente edita: el
 workflow lo borra, el `core.hooksPath` lo quita sin dejar diff. Solo el ruleset resiste — y
@@ -215,7 +215,7 @@ sea avisada antes de escribir, y no después.
 El artefacto es **derivado, nunca duplicado**: `npm run verify` lo regenera en memoria y falla
 si el disco diverge. Es imposible cambiar una regla y olvidar el MCP.
 
-Lleva <!--n mcp.artefato.regras-->40<!--/n--> reglas de dos módulos, <!--n mcp.artefato.passos-->29<!--/n--> pasos de compuerta y <!--n mcp.artefato.provas-->219<!--/n--> pruebas, expuestos en <!--n mcp.ferramentas-->5<!--/n--> herramientas.
+Lleva <!--n mcp.artefato.regras-->40<!--/n--> reglas de dos módulos, <!--n mcp.artefato.passos-->32<!--/n--> pasos de compuerta y <!--n mcp.artefato.provas-->219<!--/n--> pruebas, expuestos en <!--n mcp.ferramentas-->5<!--/n--> herramientas.
 
 ## Mapa del repositorio
 
@@ -224,7 +224,7 @@ Lleva <!--n mcp.artefato.regras-->40<!--/n--> reglas de dos módulos, <!--n mcp.
 | `tooling/rebar-check/` | la regla de formato y sus <!--n proofs.casos-->90<!--/n--> casos de prueba |
 | `tooling/security/` | la regla de seguridad |
 | `tooling/verify/` | el ejecutor de la compuerta y las pruebas por mutación de sus pasos |
-| `tooling/secret/` | el escáner de secretos, y las <!--n secret.provas-->43<!--/n--> pruebas de detección |
+| `tooling/secret/` | el escáner de secretos, y las <!--n secret.provas-->44<!--/n--> pruebas de detección |
 | `new/` | el generador: plantillas, compuerta, y las pruebas del mapa de archivos |
 | `mcp/` | el artefacto generado y el servidor que lo sirve |
 | `docs/PLANO.md` | el manuscrito único: taxonomía, decisiones y la revisión adversarial |

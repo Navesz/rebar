@@ -685,7 +685,11 @@ export const REGRAS = [
       // other. The scanner refuses folder exclusions for the same reason.
       const provas = r.ignorados?.raizesDeProva || []
       const foraDasProvas = (a) => !provas.some((p) => a.caminho.startsWith(p))
-      const achados = doAlvo(varredura.achados).filter(foraDasProvas)
+      // The scanner has a rule for a whole `.env`, because the hook has no other. Here
+      // `env-committed` says it, and saying it twice made one file two failures.
+      const achados = doAlvo(varredura.achados)
+        .filter(foraDasProvas)
+        .filter((a) => a.regra !== 'env-committed')
       const fracos = doAlvo(varredura.fracos).filter(foraDasProvas)
 
       // Location and rule NAME, never the matched text. The scanner already
