@@ -18,6 +18,9 @@ rule moved, and no verdict with it.
   fails when a drawing no longer matches the run.
 - They say to run the scan **from outside the folder**. npm obeys the `.npmrc` of the folder
   it starts in, and in a repository somebody else wrote that file is theirs.
+- **On Windows, a `git.exe` committed to a repository ran when either ruler read it.** Windows
+  looks in the current folder before `PATH`, and git was started in the audited one. The rulers
+  switch that search off. Measured with a harmless program in its place.
 - The gate, the proofs, the generator and the origin of the project moved to
   [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md), in the same three languages. `ESTADO.md` moved
   to [`docs/ESTADO.md`](docs/ESTADO.md): a link to it at the root is broken now.

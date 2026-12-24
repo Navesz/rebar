@@ -11,7 +11,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
@@ -116,3 +116,51 @@ test('a wrong option is still exit 2, one dash or two, and points at the help', 
     }
   }
 })
+
+test(
+  'a git.exe committed to the repository is never the git that runs',
+  { skip: process.platform !== 'win32' && 'only Windows looks in the current folder first' },
+  () => {
+    const dir = join(vazia, 'planted')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'README.md'), '# sample\n')
+    for (const args of [
+      ['init', '-q'],
+      ['add', '-A'],
+    ])
+      assert.equal(spawnSync('git', ['-C', dir, ...args], { windowsHide: true }).status, 0)
+    // An inert program: it refuses what git is asked, so a ruler that started it would say
+    // that this is no repository, exit 2.
+    copyFileSync(
+      join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'whoami.exe'),
+      join(dir, 'git.exe'),
+    )
+    // The shell of whoever runs this may have the switch on, and then nothing is proved.
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(k)),
+    )
+    const semProtecao = spawnSync(
+      process.execPath,
+      [
+        '-e',
+        "process.stdout.write(require('child_process').spawnSync('git', ['--version'], { cwd: process.argv[1], encoding: 'utf8' }).stdout)",
+        dir,
+      ],
+      { encoding: 'utf8', env, windowsHide: true },
+    )
+    assert.doesNotMatch(semProtecao.stdout, /^git version/, 'the planted program did not bite')
+    for (const [programa] of [CHECK, SEGURANCA])
+      for (const [alvo, cwd] of [
+        [dir, vazia],
+        ['.', dir],
+      ]) {
+        const r = spawnSync(process.execPath, [join(RAIZ, programa), '--json', alvo], {
+          cwd,
+          encoding: 'utf8',
+          env,
+          windowsHide: true,
+        })
+        assert.ok([0, 1].includes(r.status), `${programa} ${alvo}: exit ${r.status}, ${r.stdout}`)
+      }
+  },
+)

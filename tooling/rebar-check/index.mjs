@@ -80,6 +80,16 @@ export { semComentario, semComentarioNemImport, soComentario }
 const na = (motivo) => ({ na: motivo })
 
 /**
+ * THE GIT OF THE REPOSITORY IS NEVER THE ONE THAT RUNS. Windows looks for a program in the
+ * current folder before PATH, and git starts with the audited folder as its cwd: measured
+ * on 2026-12-24, a `git.exe` committed at the root of a repository ran when either ruler
+ * read it. The variable is the switch Windows has for that, and the search is made by THIS
+ * process, so it is set here and not in the `env` of a call. rebar-security imports this
+ * file, and every program the rulers start inherits it.
+ */
+process.env.NoDefaultCurrentDirectoryInExePath = '1'
+
+/**
  * Runs git. Distinguishes the two things that used to be one:
  *   { ok: true,  saida }  — ran, may have come out empty (repo with no commit is valid)
  *   { ok: false, erro }   — git failed or does not exist
