@@ -175,8 +175,9 @@ function fimDoParentese(t, i) {
 /**
  * A command text as tokens: `{ op, linha }`, `{ partes, linha }` for a word, and
  * `{ redir, alvo, corpo?, linha }`. A part is `{ lit }`, `{ sub, arquivo? }` (a
- * command substitution, or a process substitution when `arquivo`) or `{ nome }` (a
- * variable). `windows` keeps the backslash as a character, as cmd does with a path,
+ * command substitution, or a process substitution when `arquivo`, one that is
+ * written to when `escreve`) or `{ nome, citado }` (a variable, inside quotes or
+ * not). A redirection of another descriptor (`2>`) carries `erro`. `windows` keeps the backslash as a character, as cmd does with a path,
  * and reads `^` as the escape.
  */
 function tokenizar(t, windows) {
@@ -222,14 +223,14 @@ function tokenizar(t, windows) {
       const fim = t.indexOf('}', i)
       const m = /^[!#]?([A-Za-z_][A-Za-z0-9_]*|[0-9@*])/.exec(t.slice(i + 2, i + 80))
       if (m && m[1] === 'IFS' && !citado) fechar()
-      else parte(m ? { nome: m[1] } : { lit: DESCONHECIDO })
+      else parte(m ? { nome: m[1], citado } : { lit: DESCONHECIDO })
       i = fim === -1 ? t.length : fim + 1
       return true
     }
     const m = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9@*])/.exec(t.slice(i + 1, i + 80))
     if (!m) return false
     if (m[0] === 'IFS' && !citado) fechar()
-    else parte({ nome: m[0] })
+    else parte({ nome: m[0], citado })
     i += 1 + m[0].length
     return true
   }
@@ -321,22 +322,25 @@ function tokenizar(t, windows) {
     if (c === '$' && cifrao(false)) continue
     if ((c === '<' || c === '>') && t[i + 1] === '(') {
       const fim = fimDoParentese(t, i + 2)
-      parte({ sub: t.slice(i + 2, fim), arquivo: true })
+      parte({ sub: t.slice(i + 2, fim), arquivo: true, escreve: c === '>' })
       i = fim + 1
       continue
     }
     const redir = /^(?:&>>?|<<<|<<-?|<>|>>|>\||>&|<&|<|>)/.exec(t.slice(i, i + 3))
     if (redir) {
       const op = redir[0]
-      // `2>` names a descriptor, not a word of the command.
-      if (partes && partes.length === 1 && /^[0-9]+$/.test(partes[0].lit ?? '')) partes = null
+      // `2>` names a descriptor, not a word of the command. Only 1 is the output that
+      // goes on: `... 2>/dev/null | sh` still pipes everything.
+      const descritor = partes?.length === 1 && /^[0-9]+$/.exec(partes[0].lit ?? '')?.[0]
+      if (descritor) partes = null
       fechar()
       i += op.length
       if ((op === '>&' || op === '<&') && /^[0-9-]/.test(t[i] ?? '')) {
         while (/[0-9-]/.test(t[i] ?? '')) i++
         continue
       }
-      const token = { redir: op.replace(/^&/, ''), alvo: null, linha }
+      const erro = Boolean(descritor) && descritor !== '1' && op.startsWith('>')
+      const token = { redir: op.replace(/^&/, ''), alvo: null, linha, erro }
       tokens.push(token)
       if (op === '<<' || op === '<<-') {
         const m = /^[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([\w.-]+))/.exec(t.slice(i))
@@ -434,8 +438,20 @@ function montar(tokens) {
 const NADA = Object.freeze({ tipo: null, texto: null })
 const ATRIBUI = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/
 
-/** Beyond this a command is wrapped so deep that nobody reads it either. */
+/** The names a shell gives its own input. */
+const DA_ENTRADA = /^\/(?:dev|proc\/self)\/(?:stdin|fd\/0)$/
+/** A program or script on somebody else's Windows share, `\\\\host\\share\\x`. */
+const COMPARTILHAMENTO = /^\\\\[^\\]+\\/
+
+/**
+ * Where reading stops, and what it means: a command wrapped this deep, or that
+ * unfolds into this many commands or this much text, is one nobody reads in a diff
+ * either, and that is a finding. `X='eval "$X"; eval "$X"'` has 24 characters and
+ * no end.
+ */
 const FUNDO = 40
+const COMANDOS = 5_000
+const TEXTO = 1 << 20
 
 /** A program word as its name: no folder, no Windows suffix, no version number. */
 const nomeDoPrograma = (palavra) =>
@@ -489,11 +505,14 @@ function lerOpcoes(args, comValor) {
 class Leitor {
   constructor({ windows = false } = {}) {
     this.windows = windows
+    this.lidos = 0 // command texts read so far
     this.achados = new Map()
     this.scripts = []
     this.valores = new Map() // variables whose text is known
     this.marcas = new Map() // variables that hold what came from outside
     this.arquivos = new Map() // files written with what came from outside
+    this.escritos = new Map() // files written with text this command spells out
+    this.leitores = [] // `>(...)`: commands that read what the current one writes
     this.pastas = new Map() // folders filled with it: a clone, an unpacked archive
     this.aqui = null // the current folder is one of those
   }
@@ -504,7 +523,7 @@ class Leitor {
 
   /** Reads `texto` as commands. `entrada` is what its first command gets on stdin. */
   codigo(texto, entrada = NADA, fundo = 0, linhaBase = 0) {
-    if (fundo > FUNDO) {
+    if (fundo > FUNDO || ++this.lidos > COMANDOS) {
       this.achar('decodifica', linhaBase || 1)
       return NADA
     }
@@ -530,11 +549,19 @@ class Leitor {
         if (this.marcas.has(p.nome)) s += SAIDA[this.marcas.get(p.nome)]
         else s += this.valores.get(p.nome) ?? `$${p.nome}`
       } else s += this.substituicao(p, fundo, linha)
+      if (s.length > TEXTO) {
+        this.achar('decodifica', linha)
+        return DESCONHECIDO
+      }
     }
     return s
   }
 
-  substituicao({ sub, arquivo }, fundo, linha) {
+  substituicao({ sub, arquivo, escreve }, fundo, linha) {
+    if (escreve) {
+      this.leitores.push(sub)
+      return DESCONHECIDO
+    }
     // `$(command -v x)` is the program x, not its output.
     const m = /^\s*(?:command\s+-[vV]|which|type\s+-P)\s+([\w./+-]+)\s*$/.exec(sub)
     if (m && !arquivo) return m[1]
@@ -582,6 +609,8 @@ class Leitor {
     const linha = base ? base : etapa.linha
     let entrada = entradaDoCano
     const destinos = []
+    const leitoresDeFora = this.leitores
+    this.leitores = []
     for (const r of etapa.redirs) {
       const alvo = this.texto(r.alvo, fundo, linha)
       if (r.corpo !== undefined) {
@@ -591,19 +620,38 @@ class Leitor {
       } else if (r.redir === '<<<') entrada = { tipo: tipoDe(alvo, SAIDA), texto: alvo }
       else if (r.redir === '<' || r.redir === '<>') {
         entrada = { tipo: this.arquivoDeFora(alvo), texto: null }
-      } else if (r.redir.startsWith('>')) destinos.push(alvo)
+      } else if (r.redir.startsWith('>') && !r.erro) {
+        destinos.push(alvo)
+        if (r.redir !== '>>') this.arquivos.delete(caminhoNormal(alvo))
+      }
     }
     const saida = etapa.grupo
       ? this.lista(etapa.grupo, entrada, fundo, base)
       : this.simples(
-          etapa.palavras.map((p) => this.texto(p, fundo, linha)),
+          etapa.palavras.flatMap((p) => this.palavras(p, fundo, linha)),
           entrada,
           fundo,
           linha,
         )
+    const leitores = this.leitores
+    this.leitores = leitoresDeFora
+    for (const sub of leitores) {
+      this.codigo(sub, saida.tipo ? saida : entrada, fundo + 1, linha)
+    }
     if (!destinos.length) return saida
-    for (const d of destinos) this.gravar(d, saida.tipo)
+    for (const d of destinos) {
+      this.gravar(d, saida.tipo)
+      if (saida.texto === null) this.escritos.delete(caminhoNormal(d))
+      else this.escritos.set(caminhoNormal(d), saida.texto)
+    }
     return NADA
+  }
+
+  /** One word, or the words an unquoted variable of known text splits into. */
+  palavras(partes, fundo, linha) {
+    const texto = this.texto(partes, fundo, linha)
+    const solta = partes.length === 1 && partes[0].nome !== undefined && !partes[0].citado
+    return solta && /\s/.test(texto.trim()) ? texto.trim().split(/\s+/) : [texto]
   }
 
   /** One simple command: words with marks, and what arrives on its input. */
@@ -643,6 +691,9 @@ class Leitor {
     )
     if (comoPrograma) this.achar(comoPrograma[0], linha)
     this.achar(this.arquivoDeFora(inicio), linha)
+    if (COMPARTILHAMENTO.test(inicio)) this.achar('baixa', linha)
+    const escrito = this.escritos.get(caminhoNormal(inicio))
+    if (escrito !== undefined) return this.codigo(escrito, entrada, fundo + 1, linha)
 
     this.pacotes(argv, linha)
     const nome = nomeDoPrograma(inicio)
@@ -653,7 +704,11 @@ class Leitor {
     }
     if (SHELLS.has(nome)) return this.shell(args, entrada, fundo, linha)
     if (POWERSHELLS.has(nome)) return this.powershell(args, entrada, fundo, linha)
-    if (inicio === '.' || nome === 'source') return this.roda(args[0], linha)
+    if (inicio === '.' || nome === 'source') {
+      return DA_ENTRADA.test(args[0] ?? '')
+        ? this.daEntrada(entrada, fundo, linha)
+        : this.roda(args[0], fundo, linha)
+    }
     if (nome === 'eval') return this.codigo(args.join(' '), entrada, fundo + 1, linha)
     if (nome === 'trap') return this.codigo(args[0] ?? '', NADA, fundo + 1, linha)
     if (nome === 'cmd') {
@@ -704,8 +759,11 @@ class Leitor {
     return NADA
   }
 
-  roda(operando, linha) {
+  roda(operando, fundo, linha) {
     if (operando === undefined) return NADA
+    if (COMPARTILHAMENTO.test(operando)) this.achar('baixa', linha)
+    const escrito = this.escritos.get(caminhoNormal(operando))
+    if (escrito !== undefined) return this.codigo(escrito, NADA, fundo + 1, linha)
     const tipo = this.arquivoDeFora(operando) ?? (/^[\w.-]+$/.test(operando) ? this.aqui : null)
     if (tipo) this.achar(tipo, linha)
     else this.scripts.push(operando)
@@ -763,14 +821,10 @@ class Leitor {
       } else if (!/^[-+]/.test(a)) break
     }
     const operando = args[k]
-    if (
-      daEntrada ||
-      operando === undefined ||
-      /^\/(?:dev|proc\/self)\/(?:stdin|fd\/0)$/.test(operando)
-    ) {
+    if (daEntrada || operando === undefined || DA_ENTRADA.test(operando)) {
       return this.daEntrada(entrada, fundo, linha)
     }
-    return this.roda(operando, linha)
+    return this.roda(operando, fundo, linha)
   }
 
   interpretador(nome, args, entrada, fundo, linha) {
@@ -786,7 +840,12 @@ class Leitor {
       const a = args[k]
       const [chave, valor] = a.startsWith('--') && a.includes('=') ? a.split(/=([\s\S]*)/) : [a]
       if (forma.codigo?.includes(chave) || forma.grupo?.test(a)) {
-        this.inline(nome, valor ?? args[k + 1] ?? '', fundo, linha)
+        const codigo = valor ?? args[k + 1] ?? ''
+        // `... | python3 -c "exec(sys.stdin.read())"`: the code runs its input.
+        if (entrada.tipo && avaliaTexto(nome, codigo) && LE_A_ENTRADA.test(codigo)) {
+          this.achar(entrada.tipo, linha)
+        }
+        this.inline(nome, codigo, fundo, linha)
         return { tipo: entrada.tipo, texto: null }
       }
       if (forma.modulo?.includes(a)) return { tipo: entrada.tipo, texto: null }
@@ -811,9 +870,7 @@ class Leitor {
   inline(nome, codigo, fundo, linha) {
     const aberto = new RegExp(`^\\s*[${SAIDA.baixa}${SAIDA.decodifica}]`).test(codigo)
     if (aberto) this.achar(tipoDe(codigo, SAIDA), linha)
-    const python = nome === j('pyth', 'on')
-    const avalia = python ? AVALIA_EM_PYTHON : AVALIA
-    if (avalia.test(codigo)) {
+    if (avaliaTexto(nome, codigo)) {
       if (BUSCA.test(codigo)) this.achar('baixa', linha)
       if (DECODIFICA.test(codigo)) this.achar('decodifica', linha)
     }
@@ -839,14 +896,14 @@ class Leitor {
       if (/^[-/]f(?:i\w*)?$/.test(a)) {
         const alvo = args[k + 1]
         if (alvo === '-') return this.entradaDoPowershell(entrada, linha)
-        return this.roda(alvo, linha)
+        return this.roda(alvo, fundo, linha)
       }
       if (/^[-/](?:ex\w*|ep|w|wi\w*|wo\w*|wd|in\w*|if|o\w*|v\w*|psc\w*|conf\w*|set\w*)$/.test(a))
         k++
       else if (a === '-') return this.entradaDoPowershell(entrada, linha)
       else if (!/^[-/][a-z]/.test(a)) {
         const resto = args.slice(k)
-        if (/\.ps1$/i.test(resto[0])) return this.roda(resto[0], linha)
+        if (/\.ps1$/i.test(resto[0])) return this.roda(resto[0], fundo, linha)
         return this.textoPowershell(resto.join(' '), fundo, linha)
       }
     }
@@ -989,10 +1046,14 @@ const AVALIA = new RegExp(
   `\\b(?:${alternativa('ev+al runIn+ThisContext runIn+NewContext instance_+eval')})\\b|\\bFunction\\s*\\(`,
 )
 const AVALIA_EM_PYTHON = new RegExp(`\\b(?:${alternativa('ev+al ex+ec exec+file run+py')})\\b`)
+const avaliaTexto = (nome, codigo) =>
+  (nome === j('pyth', 'on') ? AVALIA_EM_PYTHON : AVALIA).test(codigo)
 const DECODIFICA = new RegExp(
   `${alternativa('b64+decode b32+decode a85+decode un+hexlify from+hex decode_+base64 marshal.+loads')}|` +
     j('\\bat', 'ob\\b|base64["\']\\s*\\)|Base64[.:]+(?:strict_)?decode'),
 )
+/** Reads what the pipe brings: `sys.stdin`, `readFileSync(0)`, `<STDIN>`. */
+const LE_A_ENTRADA = /\bstdin\b|readFileSync\(\s*0|\binput\(\)|<>/i
 /** Starts a process: a string next to one of these may be a command line. */
 const CHAMA_PROCESSO =
   /\b(?:system|popen|subprocess|child_process|check_output|check_call|exec\w*|spawn\w*|shell|run|call|sh)\b/

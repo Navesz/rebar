@@ -2,7 +2,7 @@
   "name": "web",
   "private": true,
   "scripts": {
-    "prepare": "cd .. && husky web/.husky"
+    "hooks": "cd .. && husky web/.husky"
   },
   "devDependencies": {
     "husky": "^9.1.7"
