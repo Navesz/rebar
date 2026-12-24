@@ -1137,7 +1137,7 @@ const NOMES_DE_HOOK = new Set(
   ).split(' '),
 )
 
-const ehGancho = (caminho) =>
+export const ehGancho = (caminho) =>
   /(?:^|\/)\.(?:husky|githooks)\//i.test(caminho) ||
   (posix.basename(posix.dirname(caminho)) === 'hooks' && NOMES_DE_HOOK.has(posix.basename(caminho)))
 

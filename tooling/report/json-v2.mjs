@@ -16,7 +16,8 @@ const VEREDITO = {
 }
 const texto = (s, limite = 4000) => (s === null ? null : escaparSaida(s, { limite }))
 
-const achadoV2 = (a, peso) => ({
+/** One finding as data. The browser result writes its findings with it too. */
+export const achadoV2 = (a, peso) => ({
   severity: peso,
   path: a.caminho === null ? null : texto(a.caminho, 4096),
   line: a.linha,

@@ -10,7 +10,7 @@
 [![verificar](https://github.com/Navesz/rebar/actions/workflows/verificar.yml/badge.svg)](https://github.com/Navesz/rebar/actions/workflows/verificar.yml)
 [![License](https://img.shields.io/github/license/Navesz/rebar)](LICENSE)
 [![Rules](https://img.shields.io/badge/rules-40-blue)](#what-it-checks)
-[![Gate](https://img.shields.io/badge/gate-32%20steps-blue)](#the-gate)
+[![Gate](https://img.shields.io/badge/gate-33%20steps-blue)](#the-gate)
 [![Status](https://img.shields.io/badge/status-alpha-orange)](ESTADO.md)
 
 [Leia em português](README.pt-BR.md) · [Léelo en español](README.es.md) ·
@@ -183,6 +183,10 @@ CLIs started with their approval turned off. A pass there means no _known_ signa
 repository free of injection: the list is public, and the attacker moves second. What it does
 not catch is written down in [tooling/security/README.md](tooling/security/README.md).
 
+These thirteen rules also run **in a browser**, over files downloaded from GitHub, with no server
+and nothing to install: `import { scanGitHub } from 'rebar/web'`. The answer says what was read,
+what was found and what was not read. [tooling/security/web](tooling/security/web/README.md) has the shape of it.
+
 ## The gate
 
 The checker is one layer, not the only one.
@@ -195,9 +199,9 @@ The checker is one layer, not the only one.
 | **N4s** | ruleset with a required check | **the server** |
 
 `npm run verify` **is not a new layer**: it is the sequence CI runs and that you run before
-it, today with <!--n verify.passos-->32<!--/n--> steps.
+it, today with <!--n verify.passos-->33<!--/n--> steps.
 
-In order: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
+In order: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-web` · `security-self` · `self`<!--/n-->
 
 N4s exists because everything below it lives in a file the agent edits: it deletes the
 workflow, it removes `core.hooksPath` without leaving a diff. Only the ruleset resists — and
@@ -227,7 +231,7 @@ it is told before it writes, not after.
 The artifact is **derived, never duplicated**: `npm run verify` regenerates it in memory and
 fails if the disk diverges. It is impossible to change a rule and forget the MCP.
 
-It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->32<!--/n--> gate steps and <!--n mcp.artefato.provas-->226<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
+It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->33<!--/n--> gate steps and <!--n mcp.artefato.provas-->226<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
 
 ## Repository map
 

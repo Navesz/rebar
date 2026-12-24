@@ -162,7 +162,7 @@ export async function semComentarios(texto, origem) {
 // ─────────────────────────────────────────────────────────── the package
 
 function manifesto(commit) {
-  const { version, type, engines, bin } = JSON.parse(
+  const { version, type, engines, bin, exports } = JSON.parse(
     readFileSync(join(RAIZ, 'package.json'), 'utf8'),
   )
   return {
@@ -190,6 +190,7 @@ function manifesto(commit) {
     engines,
     // npx runs the bin named like the package.
     bin: { [NOME_NO_NPM]: bin.rebar, ...bin },
+    exports,
     ...(commit && { gitHead: commit }),
   }
 }

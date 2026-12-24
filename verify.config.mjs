@@ -911,6 +911,7 @@ const RUNTIME_DO_RELATORIO = [
   'tooling/report/json-v2.mjs',
   'tooling/report/modelo.mjs',
   'tooling/report/opcoes.mjs',
+  'tooling/report/regra.mjs',
   'tooling/report/saida.mjs',
   'tooling/report/sarif.mjs',
   'tooling/report/terminal.mjs',
@@ -990,6 +991,25 @@ const PROVAS_DE_INJECAO = [
   'tooling/security/injection/prove-unpinned-exec.mjs',
   'tooling/rebar-check/proofs/prove-gerados.mjs',
   'tooling/security/prove-injection.mjs',
+]
+
+// What a browser loads that the command line does not. The engines are the same files.
+const RUNTIME_DO_NAVEGADOR = [
+  'package.json',
+  'new/gate/arquivos/mcp.json',
+  'tooling/security/web/index.mjs',
+  'tooling/security/web/index.d.mts',
+  'tooling/security/web/exemplo.mjs',
+  'tooling/security/web/gitattributes.mjs',
+  'tooling/security/web/github.mjs',
+  'tooling/security/web/recursos.mjs',
+  'tooling/security/web/repositorio.mjs',
+  'tooling/security/web/resultado.mjs',
+]
+
+const PROVAS_DO_NAVEGADOR = [
+  'tooling/security/web/prove-paridade.mjs',
+  'tooling/security/web/prove-web.mjs',
 ]
 
 export default [
@@ -1688,6 +1708,18 @@ export default [
     dica: 'An injection rule changed behaviour, the index reader or a format decoder changed what it reads, what `rebar new` generates stopped passing the injection rules, a proof case started tracking an agent file, or rebar itself carries a signature. These rules read the git INDEX: a fix only in the working tree counts once it is staged.',
     extrair: /^\s*(✖|not ok|AssertionError)/i,
     tempoLimite: 5 * MINUTO,
+  },
+  {
+    // THE SAME RULES IN A BROWSER, over files that were downloaded and not cloned. There are
+    // two readers now, and the day they disagree a page tells a stranger something else than
+    // the command line does about the same commit. Nothing here touches the network: GitHub
+    // is a function in the proof.
+    nome: 'security-web',
+    comando: node('--test', '--test-concurrency=2', ...PROVAS_DO_NAVEGADOR),
+    exige: [...PROVAS_DO_NAVEGADOR, ...RUNTIME_DO_NAVEGADOR, ...RUNTIME_DO_REBAR_SECURITY],
+    dica: 'If a parity test fell, the two readers build different indexes of one repository: the message names the first field that differs, and the git reader is the one that is right. If a sentence test fell, read the new words as a stranger about to open the repository: none may promise anything.',
+    extrair: /^\s*(✖|not ok|AssertionError)/i,
+    tempoLimite: 3 * MINUTO,
   },
   {
     // THE SECURITY RULER OVER ITS OWN REPOSITORY, and it was missing.

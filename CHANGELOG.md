@@ -8,6 +8,24 @@ Counts are not written here on purpose: the numbers that belong to this tree liv
 in the READMEs and in `ESTADO.md`, where `node tooling/numbers.mjs` keeps them
 honest. A number copied into a changelog is a number nothing regenerates.
 
+## [0.2.2] — 2026-12-24
+
+The prompt-injection rules run in a browser. No verdict of the command line moved: its
+`--json` over ky, llm, claude-code-action, two hostile samples and rebar itself is the same
+bytes as before.
+
+- **`rebar/web`** scans a public GitHub repository, or files a page already has, with the
+  thirteen rules that read what git tracks. It needs no server, no login and no dependency.
+  The answer never says a repository is fine: it says what was read, what was found, what was
+  not read and which rules did not run.
+  [`tooling/security/web`](tooling/security/web/README.md) documents it.
+- The engines no longer import anything of Node. Reading a clone stayed in
+  `injection/reader.mjs`; the rest moved to `injection/leitura.mjs`, and the rule list of the
+  thirteen to `regras-do-indice.mjs`.
+- **`agent-config-exec`** counts the work of an `autoApprove` expression before it runs it.
+  It used to run it for 200 ms and stop the clock, so on a busy machine an honest key could
+  have been judged as one built to stall.
+
 ## [0.2.1] — 2026-12-24
 
 Output a person can act on, and the false alarms that the first run over 20 public

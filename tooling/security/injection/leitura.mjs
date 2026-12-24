@@ -105,7 +105,7 @@
  *   naoRastreada: boolean,          // a copy exists on disk but not in the index (it is ignored: nota)
  *   rastreada: boolean,
  *   cobertaPorCodeowners: boolean,  // the CODEOWNERS GitHub would use has an owner for the file
- *   aceita(regra, chave) -> boolean,  // chave: {arquivo, oid} | {commit} | {arquivo, ponteiro, sha256} | {arquivo, servidor, sha256}; records use
+ *   aceita(regra, chave) -> boolean,  // `chave: {arquivo, oid} | {commit} | {arquivo, ponteiro, sha256} | {arquivo, servidor, sha256}`; records use
  *   obsoletas(regra) -> number,       // entries of `regra` that no aceita() call used so far
  * }
  *   `.rebar-injection-allowlist`, JSON Lines read from the INDEX blob; blank

@@ -134,6 +134,19 @@ describe('the npm package', () => {
     assert.match(mcp.stderr, /^rebar: --mcp needs /)
   })
 
+  test('a page imports the scanner from it by name', () => {
+    // What a bundler resolves, resolved by Node: the name, the entry and all it loads.
+    const programa = `
+      const { exampleRepository, scanFiles } = await import('${NOME_NO_NPM}/web')
+      const { outcome, version } = await scanFiles(exampleRepository())
+      console.log(outcome, version)`
+    const r = rodar(join(base, 'home'), ['--input-type=module', '-e', programa])
+    assert.equal(r.stderr, '')
+    const { version } = JSON.parse(readFileSync(join(RAIZ, 'package.json'), 'utf8'))
+    assert.equal(r.stdout, `found ${version}\n`)
+    assert.ok(existsSync(join(instalado, 'tooling/security/web/index.d.mts')))
+  })
+
   test('both rulers give the verdict the repository gives, rule by rule', () => {
     // The comments left by a parser and the tree was compared. This compares what the
     // two trees DO, on the largest repository at hand.

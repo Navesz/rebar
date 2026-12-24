@@ -20,7 +20,7 @@
     },
     {
       "arquivo": "verify.config.mjs",
-      "sha256": "b6a47e9728011a076d61ba19545c21af5df087c6123424f26ec8f1ec0054213a",
+      "sha256": "80fec3f74bc379dd5eb50d083aa94a6f0b7f231dbc2738e774aeb168f9efef3c",
       "daqui": "the gate steps, in order"
     },
     {
@@ -45,7 +45,7 @@
     },
     {
       "arquivo": "package.json",
-      "sha256": "3718b4f480dd66a66a95536a2aaf88ad0c600fcf2d30aa86eedb67094f30c5b5",
+      "sha256": "c414b0dfb495aac15672d7c8e70726e1a6e04bcdb806caa2e3c1b2c683bd6e55",
       "daqui": "the zero-dependency-at-the-root decision"
     },
     {
@@ -3855,6 +3855,19 @@
       },
       {
         "ordem": 31,
+        "nome": "security-web",
+        "tipo": "comando",
+        "comando": [
+          "node",
+          "--test",
+          "--test-concurrency=2",
+          "tooling/security/web/prove-paridade.mjs",
+          "tooling/security/web/prove-web.mjs"
+        ],
+        "dica": "If a parity test fell, the two readers build different indexes of one repository: the message names the first field that differs, and the git reader is the one that is right. If a sentence test fell, read the new words as a stranger about to open the repository: none may promise anything."
+      },
+      {
+        "ordem": 32,
         "nome": "security-self",
         "tipo": "comando",
         "comando": [
@@ -3865,7 +3878,7 @@
         "dica": "rebar failed its own security ruler. If the finding is a detection table finding itself, the fix is to take the literal out of the message or assemble it in pieces -- not to exclude the file, which only postpones it. The injection rules read the git index: stage a local fix before judging it."
       },
       {
-        "ordem": 32,
+        "ordem": 33,
         "nome": "self",
         "tipo": "comando",
         "comando": [
@@ -3935,7 +3948,7 @@
       "decisao": "The root has no production dependency, and what checks does not depend on what is checked. It is what makes `npx github:Navesz/rebar` run without installing anything.",
       "prova": {
         "arquivo": "package.json",
-        "linha": 47,
+        "linha": 56,
         "trecho": "dependencies: 0 · devDependencies: prettier"
       },
       "porque": null,

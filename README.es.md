@@ -10,7 +10,7 @@
 [![verificar](https://github.com/Navesz/rebar/actions/workflows/verificar.yml/badge.svg)](https://github.com/Navesz/rebar/actions/workflows/verificar.yml)
 [![Licencia](https://img.shields.io/github/license/Navesz/rebar)](LICENSE)
 [![Reglas](https://img.shields.io/badge/reglas-40-blue)](#qué-verifica)
-[![Compuerta](https://img.shields.io/badge/compuerta-32%20pasos-blue)](#la-compuerta)
+[![Compuerta](https://img.shields.io/badge/compuerta-33%20pasos-blue)](#la-compuerta)
 [![Estado](https://img.shields.io/badge/estado-alfa-orange)](ESTADO.md)
 
 [Read in English](README.md) · [Leia em português](README.pt-BR.md) ·
@@ -187,6 +187,10 @@ significa ninguna firma _conocida_, nunca un repositorio libre de inyección: la
 y el atacante juega después. Lo que no detecta está escrito en
 [tooling/security/README.md](tooling/security/README.md).
 
+Esas trece reglas también corren **en el navegador**, sobre archivos descargados de GitHub, sin
+servidor y sin instalar nada: `import { scanGitHub } from 'rebar/web'`. La respuesta dice qué se
+leyó, qué se encontró y qué no se leyó. [tooling/security/web](tooling/security/web/README.md) muestra su forma.
+
 ## La compuerta
 
 El verificador es una de las capas, no la única.
@@ -199,9 +203,9 @@ El verificador es una de las capas, no la única.
 | **N4s** | ruleset con check obligatorio | **el servidor** |
 
 `npm run verify` **no es una capa nueva**: es la secuencia que ejecuta el N4 y que se ejecuta
-antes que él, hoy con <!--n verify.passos-->32<!--/n--> pasos.
+antes que él, hoy con <!--n verify.passos-->33<!--/n--> pasos.
 
-En orden: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
+En orden: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-web` · `security-self` · `self`<!--/n-->
 
 El N4s existe porque todo lo que está debajo vive en un archivo que el agente edita: el
 workflow lo borra, el `core.hooksPath` lo quita sin dejar diff. Solo el ruleset resiste — y
@@ -230,7 +234,7 @@ sea avisada antes de escribir, y no después.
 El artefacto es **derivado, nunca duplicado**: `npm run verify` lo regenera en memoria y falla
 si el disco diverge. Es imposible cambiar una regla y olvidar el MCP.
 
-Lleva <!--n mcp.artefato.regras-->40<!--/n--> reglas de dos módulos, <!--n mcp.artefato.passos-->32<!--/n--> pasos de compuerta y <!--n mcp.artefato.provas-->226<!--/n--> pruebas, expuestos en <!--n mcp.ferramentas-->5<!--/n--> herramientas.
+Lleva <!--n mcp.artefato.regras-->40<!--/n--> reglas de dos módulos, <!--n mcp.artefato.passos-->33<!--/n--> pasos de compuerta y <!--n mcp.artefato.provas-->226<!--/n--> pruebas, expuestos en <!--n mcp.ferramentas-->5<!--/n--> herramientas.
 
 ## Mapa del repositorio
 

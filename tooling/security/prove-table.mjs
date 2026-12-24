@@ -33,8 +33,8 @@
 //   the six text tables   (the agent binaries and flags, the terminal escapes,
 //                         the MCP server markers) are patterns run over tracked
 //                         text, so they are held against the raw text of
-//                         every .mjs and .md in this folder and ./injection/,
-//                         the three root READMEs, and
+//                         every .mjs and .md in this folder, ./injection/ and
+//                         ./web/, the three root READMEs, and
 //                         mcp/rules.generated.json read whole;
 //   the seven key tables  (the config keys and variable names agent-config-exec
 //                         matches, the runners and shell signs mcp-server-launch
@@ -164,7 +164,7 @@ function alvosCrus() {
   // on 2026-12-24, and a list would have gone on reading the file they left.
   const daPasta = (...pasta) =>
     readdirSync(join(AQUI, ...pasta))
-      .filter((f) => /\.(?:mjs|md)$/.test(f))
+      .filter((f) => /\.(?:mjs|mts|md)$/.test(f))
       .sort()
       .map((f) => [['tooling/security', ...pasta, f].join('/'), ler(AQUI, ...pasta, f)])
   const readmes = readdirSync(RAIZ)
@@ -174,6 +174,7 @@ function alvosCrus() {
   return [
     ...daPasta(),
     ...daPasta('injection'),
+    ...daPasta('web'),
     ...readmes,
     ['mcp/rules.generated.json', ler(RAIZ, 'mcp', 'rules.generated.json')],
   ]
