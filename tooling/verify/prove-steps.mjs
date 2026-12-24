@@ -397,16 +397,16 @@ const MEDIDOR = 'tooling/numbers.mjs'
  *
  * The marker ids and the `0 de 0` value are the meter's own shape, not prose:
  * the meter rewrites that value, and one test needs the `rules.deterministicas`
- * marker to keep starting its line.
+ * marker to keep a space before it.
  */
 const SEMENTE = [
   '# proof root',
   '',
-  'Rules: <!--n rules.total-->0<!--/n--> · deterministic',
-  '<!--n rules.deterministicas-->0<!--/n--> · heuristic <!--n rules.heuristicas-->0<!--/n-->.',
+  'Rules: <!--n rules.total-->0<!--/n-->, of them',
+  'deterministic <!--n rules.deterministicas-->0<!--/n--> · heuristic <!--n rules.heuristicas-->0<!--/n-->.',
   '',
-  'The gate has <!--n verify.passos-->0<!--/n--> steps, and `mcp` is the',
-  '<!--n verify.posicao.mcp-->0 de 0<!--/n-->.',
+  'The gate has <!--n verify.passos-->0<!--/n--> steps, and `mcp` is',
+  'the <!--n verify.posicao.mcp-->0 de 0<!--/n-->.',
   '',
 ].join('\n')
 
@@ -649,7 +649,7 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
   //
   //   1. the loop `for (const m of texto.matchAll(ABERTURA))`
   //   2. the recursion of `documentos()` into a subfolder
-  //   3. `abreParagrafo`
+  //   3. `abreBloco`
   //
   // All three are defects of FORM, not of value, and that is why they escaped: the
   // proofs that existed touched the NUMBER, and crooked form changes no number —
@@ -659,7 +659,7 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
     // The pair does not match, so the marker vanishes from `matchAll(MARCADOR)` —
     // and with it vanishes the check of the number it fences, with nothing changing
     // on screen. The marker goes in the MIDDLE of the line on purpose: glued to the
-    // start it would also trip `abreParagrafo`, and the test would pass by the wrong
+    // start it would also trip `abreBloco`, and the test would pass by the wrong
     // defect.
     const r = await comNumeros(async ({ ler, escrever }) => {
       const t = await ler('README.md')
@@ -690,21 +690,23 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
     assert.match(r.saida, /PROFUNDO\.md/, 'failing without naming the subfolder file helps nobody')
   })
 
-  test('FAILS · marker that OPENS a paragraph', async () => {
-    // In CommonMark, an HTML comment at column 0 that STARTS a block becomes a raw
-    // HTML block, and the rest of the line comes out literal for whoever reads it on
-    // GitHub. The mutation invents no marker: it only puts a blank line before a
-    // marker that already starts the line in the seed — the value stays up to date,
-    // so the only thing that can fail here is the render defect.
-    const r = await comNumeros(async ({ ler, escrever }) => {
-      const t = await ler('README.md')
-      const alvo = '<!--n rules.deterministicas-->'
-      assert.ok(t.includes(`\n${alvo}`), 'the seed lost the marker that starts a line')
-      await escrever('README.md', t.replace(`\n${alvo}`, `\n\n${alvo}`))
-    })
-    assert.notEqual(r.codigo, 0, 'marker opening a paragraph passed clean, and it breaks render')
-    // The METER prints this in Portuguese: the regex stays as it is.
-    assert.match(r.saida, /ABRE parágrafo/)
+  test('FAILS · marker that STARTS a line, in a paragraph or not', async () => {
+    // In CommonMark, a line that starts with an HTML comment is a raw HTML block, and
+    // the rest of it comes out literal for whoever reads it on GitHub. The mutation
+    // invents no marker: it only breaks the line before one that is in the seed — the
+    // value stays up to date, so the only thing that can fail here is the render
+    // defect. The first of them went through this gate until 2026-12-24, on the belief
+    // that a comment does not interrupt a paragraph.
+    const alvo = ' <!--n rules.deterministicas-->'
+    for (const antes of ['\n', '\n\n', '\n  ', '\n- ', '\n> ']) {
+      const r = await comNumeros(async ({ ler, escrever }) => {
+        const t = await ler('README.md')
+        assert.ok(t.includes(alvo), 'the seed lost the marker with a space before it')
+        await escrever('README.md', t.replace(alvo, `${antes}${alvo.trim()}`))
+      })
+      assert.notEqual(r.codigo, 0, `a marker after ${JSON.stringify(antes)} passed clean`)
+      assert.match(r.saida, /README\.md:\d+: marker STARTS the line/)
+    }
   })
 
   test('FAILS · marker INSIDE a link destination', async () => {

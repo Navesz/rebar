@@ -625,24 +625,20 @@ const linhaDe = (texto, indice) => texto.slice(0, indice).split('\n').length
  * is worse than a missing marker: the number sits there, looking checked.
  */
 /**
- * A marker that OPENS a paragraph breaks the rendered markdown, and that is why it
- * is refused here instead of trusted to the memory of whoever writes.
+ * A marker that STARTS a line breaks the rendered markdown, and that is why it is
+ * refused here instead of trusted to the memory of whoever writes.
  *
- * In CommonMark, an HTML comment at column 0 opens an HTML BLOCK (type 2) when it
- * starts a block — and the rest of that line comes out as raw HTML, so the
- * backticks become literals instead of code. In the MIDDLE of a paragraph it is
- * harmless: a type 2 HTML block does not interrupt a paragraph in progress.
+ * In CommonMark, a line that starts with an HTML comment is an HTML BLOCK (type 2), and
+ * the rest of it comes out raw: a backtick is a literal backtick and a link is its source.
  *
- * Finding of the 31/08 audit: 30 lines began with a marker, and 4 of them really
- * opened a paragraph — the README showed a literal backtick to whoever reads it on
- * GitHub. The fix in the prose is one word ("They are: "), and the sentence even
- * improves; what was missing was someone to say so.
+ * Finding of the 31/08 audit: 30 lines began with a marker, and the README showed a
+ * literal backtick to whoever reads it on GitHub. This check was born then and let
+ * through the markers in the MIDDLE of a paragraph, because "a type 2 block does not
+ * interrupt a paragraph in progress". It does: only type 7 does not. Asked on
+ * 2026-12-24, GitHub closed the paragraph there and printed
+ * `[the three rulers](#the-three-rulers)` as text, in the README, in three languages.
  */
-function abreParagrafo(linhas, i) {
-  if (!linhas[i].startsWith('<!--n ')) return false
-  const anterior = i > 0 ? linhas[i - 1] : ''
-  return !anterior.trim() || /^(#|\||```|---)/.test(anterior)
-}
+const abreBloco = (linha) => /^[ >]*(?:[-*+] +)?<!--n /.test(linha)
 
 /**
  * Badge numbers, derived WITHOUT a marker.
@@ -745,19 +741,18 @@ function marcadoresDe(rel) {
     }
   }
 
-  // A marker that OPENS a paragraph — see `abreParagrafo`. It comes last because
+  // A marker that STARTS a line — see `abreBloco`. It comes last because
   // it is the only defect that does not stop the number from being checked: it
   // breaks the RENDER, not the derivation. But it breaks for whoever reads on
   // GitHub, which is the only reader this file has.
   const linhas = texto.split(String.fromCharCode(10))
   for (let i = 0; i < linhas.length; i++) {
     if (cerca.has(i + 1)) continue
-    if (abreParagrafo(linhas, i)) {
-      // "ABRE parágrafo" stays Portuguese: prove-steps.mjs asserts /ABRE parágrafo/.
+    if (abreBloco(linhas[i])) {
       defeitos.push(
-        `${rel}:${i + 1}: marker ABRE parágrafo (it opens a paragraph) — in CommonMark that ` +
-          'becomes an HTML block and the rest of the line comes out as raw HTML (the ' +
-          'backticks turn into literals). Put a word of prose before it, like "They are: ".',
+        `${rel}:${i + 1}: marker STARTS the line — in CommonMark that becomes an HTML block ` +
+          'and the rest of the line comes out raw (backticks and links turn into literals). ' +
+          'Put a word of prose before it, like "They are: ".',
       )
     }
   }

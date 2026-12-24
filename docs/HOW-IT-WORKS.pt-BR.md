@@ -90,9 +90,9 @@ O `127` domina o `1`: não se acusa um repositório com uma régua que quebrou.
 
 ## O que ele checa
 
-São <!--n rules.total-->23<!--/n--> regras em duas classes. A régua de segurança soma mais
-<!--n rules.security-->17<!--/n--> ([as três réguas](#as-três-réguas)), e é por isso que o selo diz
-<!--n rules.all-->40<!--/n-->.
+São <!--n rules.total-->23<!--/n--> regras em duas classes. A régua de segurança soma
+mais <!--n rules.security-->17<!--/n--> ([as três réguas](#as-três-réguas)), e é por isso que o selo
+diz <!--n rules.all-->40<!--/n-->.
 
 **<!--n rules.deterministicas-->17<!--/n--> determinísticas** derrubam o exit code:
 

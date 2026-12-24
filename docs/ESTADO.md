@@ -193,8 +193,8 @@ and each `Assumptions` line becomes an assertion in the fitness test.
 
 ### The three decisions locked on 30/08
 
-**Prettier is the repository's only dependency.** There are
-<!--n package.dependencias-->0<!--/n--> runtime dependencies and, in development, only <!--n package.dev-dependencias-->`prettier` 3.9.6<!--/n-->.
+**Prettier is the repository's only dependency.** There
+are <!--n package.dependencias-->0<!--/n--> runtime dependencies and, in development, only <!--n package.dev-dependencias-->`prettier` 3.9.6<!--/n-->.
 
 ```bash
 cat package.json    # the dependencies field does not exist; devDependencies has one entry
@@ -310,11 +310,11 @@ node tooling/rebar-check/index.mjs --json . | grep -c '"classe": "determinístic
 node tooling/rebar-check/index.mjs --json . | grep -c '"classe": "heurística"'
 ```
 
-Deterministic, and they take down the exit code:
-<!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
+Deterministic, and they take down the exit
+code: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
 
-Heuristic, and they only inform:
-<!--n rules.lista-heuristicas-->`notice` · `content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
+Heuristic, and they only
+inform: <!--n rules.lista-heuristicas-->`notice` · `content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
 
 The previous version of this section swapped the two lists at one point: it gave
 `conteudo-fora-do-codigo` as deterministic, when it is heuristic, and omitted
@@ -353,8 +353,8 @@ The 4 that are not applicable: `ci-gateia` (the `package.json` has no lint, type
 or test script), `typecheck` (there is no TypeScript), `ui-falso` (there is no `components/ui/`)
 and `schema-orfao` (no `.schema.json`).
 
-**The score counts only the deterministic ones.** `13 of 13` is about the
-<!--n rules.deterministicas-->17<!--/n--> deterministic minus the 4 that are not applicable.
+**The score counts only the deterministic ones.** `13 of 13` is about
+the <!--n rules.deterministicas-->17<!--/n--> deterministic minus the 4 that are not applicable.
 The <!--n rules.heuristicas-->6<!--/n--> heuristic ones stay out of the denominator and show
 up as a warning.
 
@@ -389,8 +389,8 @@ already existed for the proof cases, with the same discipline: double lock and p
   (`RAIZES_DE_MODELO`), not "starts with", not "any folder called blocos".
 - **Lock 2** — a tracked `modelo.json` has to exist, with `para` and `porque`.
 - **Printed count** — the line `N arquivo(s) de modelo do gerador, fora da avaliação`
-  always comes out, naming the roots; today the `N` is
-  <!--n new.arquivos-modelo-->28<!--/n-->. An exclusion nobody sees is an exclusion nobody
+  always comes out, naming the roots; today the `N`
+  is <!--n new.arquivos-modelo-->28<!--/n-->. An exclusion nobody sees is an exclusion nobody
   checks.
 
 Nothing was loosened: `env-example` became real documentation, and the templates keep being
@@ -454,8 +454,8 @@ _Remeasured on 02/09/2026. This file said "8 of 8" and the README said "the 8 st
 were 12 when the count was redone, and there are <!--n verify.passos-->33<!--/n--> now. The
 count is now derived from the `default export` of `verify.config.mjs`._
 
-In the order they run:
-<!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-web` · `security-self` · `self`<!--/n-->
+In the order they
+run: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-web` · `security-self` · `self`<!--/n-->
 
 ```bash
 npm run verify
@@ -1051,8 +1051,8 @@ The commands below reflect the current paths; the original measurements are from
 **The numbers they print do not live in the fence's comments**, and the reason is concrete:
 GitHub shows the fence literally, so a `# 50 casos` copied along with the command hands the
 person a number that is no longer the one they will see on the screen. The fence shows the
-command; the number goes in the prose beside it, where the `numeros` step reaches. Today:
-<!--n verify.passos-->33<!--/n--> steps
+command; the number goes in the prose beside it, where the `numeros` step reaches.
+Today: <!--n verify.passos-->33<!--/n--> steps
 in `verificar`, <!--n proofs.casos-->95<!--/n--> cases in `provar`, <!--n domain.privilegio.testes-->16<!--/n--> assertions in the privilege domain, and 56
 files swept by `elos` (this last one measured by hand, §0).
 
@@ -1195,8 +1195,8 @@ the preserved directories.
 
 ## 9. Abandonment criterion
 
-From the plan, §9.7. **First commit:
-<!--n git.primeiro-commit-->2026-08-25 23:35:43<!--/n-->** — the date is derived, and it is
+From the plan, §9.7. **First
+commit: <!--n git.primeiro-commit-->2026-08-25 23:35:43<!--/n-->** — the date is derived, and it is
 what anchors every milestone below. On 02/09/2026 the project is at **D+8**.
 
 ```bash

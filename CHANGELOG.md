@@ -27,6 +27,9 @@ rule moved, and no verdict with it.
   `uses:`, and the sentence is gone.
 - The `links` step of the gate also checks pictures, anchors into Markdown, HTML attributes
   and the link around a badge, and holds each translation to the parts of its original.
+- A number at the start of a line broke the page: GitHub printed the rest of that line raw, a
+  link as its source. It was so in the README, in the three languages, and the `numbers` step
+  let it through. It refuses one now.
 
 ## [0.3.0] — 2026-12-24
 

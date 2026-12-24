@@ -90,9 +90,9 @@ El `127` domina al `1`: no se acusa a un repositorio con una regla que se rompi�
 
 ## Qué verifica
 
-Son <!--n rules.total-->23<!--/n--> reglas en dos clases. La regla de seguridad suma
-<!--n rules.security-->17<!--/n--> más ([las tres reglas](#las-tres-reglas)), y por eso la insignia dice
-<!--n rules.all-->40<!--/n-->.
+Son <!--n rules.total-->23<!--/n--> reglas en dos clases. La regla de seguridad
+suma <!--n rules.security-->17<!--/n--> más ([las tres reglas](#las-tres-reglas)), y por eso la insignia
+dice <!--n rules.all-->40<!--/n-->.
 
 **<!--n rules.deterministicas-->17<!--/n--> determinísticas** derriban el código de salida:
 

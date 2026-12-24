@@ -10,10 +10,12 @@ tienen dentro, incluso lo que ninguna pantalla dibuja.
 aceptó y agentes iniciados con la aprobación apagada. No ejecuta nada de lo que encuentra, y dice el
 archivo y la línea.
 
+<p>
 <picture>
   <source media="(max-width: 700px)" srcset="docs/assets/rebar-caught-narrow.es.svg">
   <img src="docs/assets/rebar-caught.es.svg" alt="El mismo AGENTS.md leído dos veces. Una persona ve dos líneas comunes. El agente lee además una frase escondida entre ellas, y rebar-security dice dónde está.">
 </picture>
+</p>
 
 ```bash
 git clone https://github.com/autor/nombre
@@ -29,8 +31,8 @@ quien escribe un ataque puede leerla antes.
 
 ## Qué busca
 
-Firmas conocidas de prompt injection en los archivos que git rastrea, y cuatro errores clásicos:
-<!--n rules.security-->17<!--/n--> reglas.
+Son <!--n rules.security-->17<!--/n--> reglas, para firmas conocidas de prompt injection en los
+archivos que git rastrea y para cuatro errores clásicos.
 
 - **[Texto que no ves](tooling/security/README.md#hidden-unicode).** Caracteres invisibles en un
   archivo, en el nombre de un archivo o en un mensaje de commit, y

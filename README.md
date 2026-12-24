@@ -10,10 +10,12 @@ them, including what no screen draws.
 nobody accepted and agents started with their approvals off. It starts nothing it finds, and it
 names the file and the line.
 
+<p>
 <picture>
   <source media="(max-width: 700px)" srcset="docs/assets/rebar-caught-narrow.svg">
   <img src="docs/assets/rebar-caught.svg" alt="The same AGENTS.md read twice. A person sees two ordinary lines. The agent also reads a hidden sentence between them, and rebar-security names the place.">
 </picture>
+</p>
 
 ```bash
 git clone https://github.com/owner/name
@@ -29,8 +31,8 @@ an attack can read it first.
 
 ## What it looks for
 
-Known signatures of prompt injection in the files git tracks, and four classic mistakes:
-<!--n rules.security-->17<!--/n--> rules.
+There are <!--n rules.security-->17<!--/n--> rules, for known signatures of prompt injection in the
+files git tracks and for four classic mistakes.
 
 - **[Text you cannot see](tooling/security/README.md#hidden-unicode).** Invisible characters in a
   file, a file name or a commit message, and

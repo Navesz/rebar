@@ -89,9 +89,9 @@ repository on the machine. Nothing does not comply; nothing does not apply.
 
 ## What it checks
 
-There are <!--n rules.total-->23<!--/n--> rules in two classes. The security ruler adds
-<!--n rules.security-->17<!--/n--> more ([the three rulers](#the-three-rulers)), which is why the badge says
-<!--n rules.all-->40<!--/n-->.
+There are <!--n rules.total-->23<!--/n--> rules in two classes. The security ruler
+adds <!--n rules.security-->17<!--/n--> more ([the three rulers](#the-three-rulers)), which is why the
+badge says <!--n rules.all-->40<!--/n-->.
 
 **<!--n rules.deterministicas-->17<!--/n--> deterministic** drive the exit code:
 
