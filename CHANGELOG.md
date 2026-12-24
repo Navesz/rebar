@@ -40,7 +40,10 @@ scoreboard is gone; a job that parsed it should read `--json`, whose shape did n
 - **`hidden-unicode`**: the one variation selector GitHub leaves in the anchor of a heading
   with an emoji. A second one there still fails.
 - **`env-example`**: the variables a GitHub runner sets by itself, the ones `action.yml`
-  hands to its own code, and what a file under `examples/` reads.
+  hands to its own code, what a file under `examples/` reads, `PATH`, and the first letter
+  of a name in mixed case.
+- **`phone`** and the other content rules leave out the MCP server `rebar new` writes, while
+  its bytes are a version rebar shipped. A project it had just made used to fail over them.
 - **`formatter`**: eslint with `indent` on in its config checks the layout.
 
 [`tooling/corpus`](tooling/corpus/README.md) holds those 20 repositories, each at one commit,

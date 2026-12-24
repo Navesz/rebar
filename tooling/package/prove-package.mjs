@@ -140,7 +140,7 @@ describe('the npm package', () => {
   })
 
   test('`rebar new` finds every file it copies, and pins the commit of the package', async () => {
-    const { aplicarPortao } = await import(
+    const { aplicarPortao, marcarExecutaveis } = await import(
       new URL(`file:///${join(instalado, 'new/gate/aplicar.mjs').replaceAll('\\', '/')}`)
     )
     const destino = join(base, 'project')
@@ -167,6 +167,33 @@ describe('the npm package', () => {
       true,
       'the style is read from the rebar that is installed',
     )
+    // What was just written has to pass the ruler that wrote it, or the generator hands
+    // over a project whose first run accuses rebar. It did until 2026-12-24. The files of
+    // the scaffold are not here, so only what the gate brought is asked about.
+    for (const a of [
+      ['init', '-q'],
+      ['add', '-A'],
+    ])
+      assert.equal(spawnSync('git', a, { cwd: destino, windowsHide: true }).status, 0)
+    marcarExecutaveis(destino, [])
+    const daPorta = /^(?:\.rebar|\.githooks|testes|\.github)\//
+    for (const programa of ['tooling/rebar-check/index.mjs', 'tooling/security/index.mjs']) {
+      const r = rodar(destino, [join(instalado, programa), '--json=v2', '.'])
+      const achados = JSON.parse(r.stdout).repositories[0].rules.flatMap((x) =>
+        x.findings
+          .filter((f) => f.severity === 'error' && daPorta.test(f.path ?? ''))
+          .map((f) => `${x.id} ${f.path}:${f.line}`),
+      )
+      assert.deepEqual(achados, [], programa)
+    }
+    const servidor = join(destino, '.rebar/mcp.mjs')
+    writeFileSync(servidor, `${readFileSync(servidor, 'utf8')}// changed\n`)
+    const mexido = rodar(destino, [
+      join(instalado, 'tooling/rebar-check/index.mjs'),
+      '--rule=phone',
+      '.',
+    ])
+    assert.equal(mexido.status, 1, 'one line more, and the file is judged like any other')
     const c = commitDoRebar(instalado)
     if (pacote.commit) assert.deepEqual(c, { sha: pacote.commit, fonte: 'package.json → gitHead' })
     else assert.equal(c.sha, null, 'a tree with changes must not be stamped as a commit')

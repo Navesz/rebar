@@ -55,6 +55,7 @@
 // the audited repository.
 
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, basename, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -215,8 +216,10 @@ const ENV_DO_AMBIENTE = new Set([
   'NO_COLOR',
   'FORCE_COLOR',
   'NODE_ENV',
-  // The operating system and the desktop. Measured on `anthropics/claude-code-action`.
+  // The operating system and the desktop. Measured on `anthropics/claude-code-action`,
+  // and `PATH` on every project `rebar new` writes.
   'HOME',
+  'PATH',
   'XDG_CONFIG_HOME',
   // What a GitHub runner sets by itself: the names in GitHub's list of default variables,
   // and not the prefix, because `GITHUB_ID`, `GITHUB_SECRET` and `GITHUB_TOKEN` are
@@ -660,8 +663,13 @@ function semFixtures(dir, todos) {
 function fontes(dir, arquivos) {
   const producao = []
   const teste = []
+  const doRebar = []
   for (const a of arquivos) {
     if (!ehCodigoAvaliavel(a)) continue
+    if (RE_SERVIDOR_DO_REBAR.test(a) && ehServidorDoRebar(dir, a)) {
+      doRebar.push(a)
+      continue
+    }
     try {
       if (statSync(join(dir, a)).size > 512 * 1024) continue
       ;(ehTeste(a) ? teste : producao).push([a, semCr(readFileSync(join(dir, a), 'utf8'))])
@@ -669,7 +677,33 @@ function fontes(dir, arquivos) {
       /* the file vanished between the ls-files and the read */
     }
   }
-  return { producao, teste }
+  return { producao, teste, doRebar }
+}
+
+/**
+ * THE FILE REBAR WRITES INTO A PROJECT, and only while it is the one rebar wrote.
+ *
+ * `rebar new` ships its MCP server as `.rebar/mcp.mjs`. Found on 2026-12-24 by running the
+ * generator from the package, end to end: the project it had just made failed rebar's own
+ * `phone` and `env-example`, over a sample number in that server and a variable it reads.
+ * Whoever generated the project can fix neither, and `mcp-integrity` fails them if they try.
+ *
+ * BY ITS BYTES and never by its path: the versions rebar ever wrote are in the table
+ * `mcp-integrity` judges with. One byte more and the file is somebody's code again.
+ */
+const RE_SERVIDOR_DO_REBAR = /(?:^|\/)\.rebar\/mcp\.mjs$/
+const TABELA_DO_SERVIDOR = new URL('../security/injection/modelos-mcp.json', import.meta.url)
+
+function ehServidorDoRebar(dir, rel) {
+  try {
+    const { versoes } = JSON.parse(readFileSync(TABELA_DO_SERVIDOR, 'utf8'))
+    // The table holds the bytes git stores. A checkout with CRLF is the same file.
+    const texto = semCr(readFileSync(join(dir, rel), 'utf8'))
+    const h = createHash('sha256').update(texto, 'utf8').digest('hex')
+    return versoes.some((v) => v.sha256 === h)
+  } catch {
+    return false
+  }
 }
 
 // ──────────────────────────── defense looked for where the defect was found
@@ -1669,7 +1703,7 @@ function exemplosDeEnv(dir, arquivos) {
 /** The first line of code that reads a variable. */
 function lugarDaVariavel(r, nome) {
   for (const [a, bruto] of r.fontes) {
-    const m = new RegExp(`(?:process|import\\.meta)\\.env\\.${nome}(?![A-Z0-9_])`).exec(
+    const m = new RegExp(`(?:process|import\\.meta)\\.env\\.${nome}(?![A-Za-z0-9_])`).exec(
       semComentario(bruto),
     )
     if (m) return noCodigo(a, bruto, m[0])
@@ -3494,8 +3528,8 @@ export const REGRAS = [
       // `wa.me` link, the 55 country code, the DDD in parentheses. They are the
       // subject of the rule, not prose, and there is nothing in them to
       // translate.
-      const re =
-        /wa\.me\/\d{8,}|\+?55\s?\(?\d{2}\)?\s?9\d{4}-?\d{4}|\(\d{2}\)\s?9\d{4}-?\d{4}|\b\d{2}\s9\d{4}-\d{4}\b/
+      const marcado =
+        /wa\.me\/\d{8,}|\+?55\s?\(?\d{2}\)?\s?9\d{4}-?\d{4}|\(\d{2}\)\s?9\d{4}-?\d{4}|\b\d{2}\s9\d{4}-\d{4}\b/g
       // Comments out: see the `semComentario` note. What §12.3 forbids is the
       // number the program USES — the one that ships in the `wa.me` and in the
       // `tel:` —, and that one lives in executed code, not in a footnote.
@@ -3505,25 +3539,19 @@ export const REGRAS = [
       // code, in the same file, assembling the same link, passed clean. Context
       // is what separates a phone from a barcode: an EAN-13 does not become a
       // WhatsApp link, and that is why the raw digits only count accompanied.
-      const cru = /\b\d{2}9\d{8}\b/
+      const cru = /\b\d{2}9\d{8}\b/g
       const usaContato = /wa\.me|tel:|whatsapp/i
-      const hits = r.fontes
-        .filter(([, t]) => {
-          const limpo = semComentario(t)
-          return re.test(limpo) || (usaContato.test(limpo) && cru.test(limpo))
-        })
-        .map(([a]) => a)
-      const textoDe = new Map(r.fontes)
-      relatar(
-        r,
-        FALHA,
-        hits.map((a) => {
-          const bruto = textoDe.get(a)
-          const limpo = semComentario(bruto)
-          const [numero] = re.exec(limpo) ?? cru.exec(limpo)
-          return achado(noCodigo(a, bruto, numero), 'written here')
-        }),
-      )
+      const hits = []
+      for (const [a, bruto] of r.fontes) {
+        const limpo = semComentario(bruto)
+        const numeros = [
+          ...(limpo.match(marcado) ?? []),
+          ...(usaContato.test(limpo) ? (limpo.match(cru) ?? []) : []),
+        ]
+        if (!numeros.length) continue
+        hits.push(a)
+        relatar(r, FALHA, [achado(noCodigo(a, bruto, numeros[0]), '')])
+      }
       return hits.length
         ? `a phone is content, not code (§12.3) — ${hits.length} file(s): ${hits.slice(0, 3).join(', ')}`
         : null
@@ -3834,7 +3862,8 @@ export function lerRepo(dir) {
   // repository uses `manifestos`.
   const raiz_ = manifestos.find((m) => m.rel === 'package.json')
   const pkg = raiz_?.estado === 'ok' ? raiz_.valor : null
-  const { producao: fs_, teste: fsTeste } = fontes(dir, arquivos)
+  const { producao: fs_, teste: fsTeste, doRebar } = fontes(dir, arquivos)
+  if (doRebar.length) ignorados.doRebar = doRebar
   // `ehTeste` serves BOTH ends: it defines what satisfies the `testes` rule and
   // filters what enters `fontes()`. Measured in the attack, with the same
   // bytes: renaming a folder to `proofs/` took its content out of env-example,
@@ -3861,7 +3890,9 @@ export function lerRepo(dir) {
     // `examples/headers.mjs`, which nobody who runs or builds the library ever sets.
     if (/(?:^|\/)examples?\//i.test(caminho)) continue
     for (const [, espaco, nome] of semComentario(t).matchAll(
-      /(process|import\.meta)\.env\.([A-Z][A-Z0-9_]*)/g,
+      // The whole name or none of it: Windows spells one `SystemRoot`, and reading its
+      // first letter accused a project of a variable called S.
+      /(process|import\.meta)\.env\.([A-Z][A-Z0-9_]*)(?![A-Za-z0-9_])/g,
     )) {
       if (ENV_DO_AMBIENTE.has(nome)) continue
       if (espaco === 'import.meta' && BUILTIN_DO_BUNDLER.has(nome)) continue

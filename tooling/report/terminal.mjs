@@ -244,6 +244,7 @@ function exclusoes(ig, { t, tudo, largura }) {
     [ig.testes, 'test file', 'test files', ig.amostraTestes],
     [ig.provas, 'proof case file', 'proof case files', ig.raizesDeProva],
     [ig.modelos, 'template file', 'template files', ig.raizesDeModelo],
+    [ig.doRebar?.length, 'file rebar wrote', 'files rebar wrote', ig.doRebar],
   ].filter(([n]) => n)
   if (!tudo) {
     const contas = foraDaConta.map(([n, um, varios]) => plural(n, um, varios)).join(', ')
