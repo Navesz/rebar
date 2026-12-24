@@ -1,0 +1,11 @@
+{
+  "name": "prova-formatter-xo",
+  "private": true,
+  "scripts": {
+    "test": "xo --fix && ava"
+  },
+  "devDependencies": {
+    "xo": "^1.0.0",
+    "ava": "^6.0.0"
+  }
+}

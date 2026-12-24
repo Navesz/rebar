@@ -1,0 +1,30 @@
+{
+  "rule": "git-identity",
+  "why": "Measured on 2026-12-24 on `simonw/llm`: one contributor used two e-mails over the years, as contributors of a public project do, and the rule failed the repository AND printed that person by name. One name with two addresses is a problem where somebody decided it is one. The two sides have the SAME two commits; the fail side tracks `.rebar-coauthors`, which is where a repository says who commits to it. Whoever judges a repository with no file turns the pass side red; whoever drops the collision branch turns the fail side green.",
+  "pass": {
+    "estado": "na",
+    "commits": [
+      {
+        "mensagem": "cria o leiame",
+        "autor": "Ana Souza <12345+ana@users.noreply.github.com>"
+      },
+      {
+        "mensagem": "descreve o propósito do repositório",
+        "autor": "Ana Souza <ana@empresa.com.br>"
+      }
+    ]
+  },
+  "fail": {
+    "estado": "reprovou",
+    "commits": [
+      {
+        "mensagem": "cria o leiame",
+        "autor": "Ana Souza <12345+ana@users.noreply.github.com>"
+      },
+      {
+        "mensagem": "descreve o propósito do repositório",
+        "autor": "Ana Souza <ana@empresa.com.br>"
+      }
+    ]
+  }
+}

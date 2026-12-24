@@ -1,0 +1,4 @@
+{
+  "rule": "formatter",
+  "why": "`standard` with no flag fails on a stray semicolon or a wrong indent, so a repository that runs it enforces its layout. The v0.1.0 release notes listed it as an open question. But \"standard\" is also an ordinary word, and the pair locks that: on the fail side `eslint --config standard .` names a shared config whose layout rules may or may not be there, and no plugin of layout is declared, so nothing says the format is checked. The tool has to be the PROGRAM of the command. Whoever looks for the word anywhere in the script turns the fail side green."
+}

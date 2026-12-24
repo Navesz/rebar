@@ -1,0 +1,30 @@
+{
+  "rule": "ai-coauthorship",
+  "why": "A HOUSE RULE IS A RULE OF THE HOUSE THAT ADOPTED IT. Measured on 2026-12-24: `simonw/llm` failed over 13 of 50 commits and `anthropics/claude-code-action` over 19 of 50, for a `Co-Authored-By` line their maintainers write on purpose, and both runs ended in exit 1 over a policy nobody there had chosen. The two sides have the SAME history, with the same AI trailer, and the same tree; the fail side also tracks `.rebar-coauthors`, and that file is the adoption. This case used to be the plan B, a list of forty agent names for repositories with no file: it accused strangers and proved nothing about absence, so it is gone. Whoever judges a repository with no file turns the pass side red; whoever reads the opt-in as a way to switch the rule off turns the fail side green.",
+  "pass": {
+    "estado": "na",
+    "commits": [
+      {
+        "mensagem": "cria o carregador de configuração",
+        "autor": "Ana Prova <ana@rebar.local>"
+      },
+      {
+        "mensagem": "ajusta a leitura do arquivo de configuração\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+        "autor": "Ana Prova <ana@rebar.local>"
+      }
+    ]
+  },
+  "fail": {
+    "estado": "reprovou",
+    "commits": [
+      {
+        "mensagem": "cria o carregador de configuração",
+        "autor": "Ana Prova <ana@rebar.local>"
+      },
+      {
+        "mensagem": "ajusta a leitura do arquivo de configuração\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+        "autor": "Ana Prova <ana@rebar.local>"
+      }
+    ]
+  }
+}

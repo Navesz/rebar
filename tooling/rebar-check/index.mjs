@@ -1120,31 +1120,37 @@ const EH_BOT =
 const ALLOWLIST_COAUTORES = '.rebar-coauthors'
 
 /**
- * The list of AI agents, used ONLY when the audited repository has no
- * allowlist. It is documented here as what it is: a lost race.
+ * A HOUSE RULE IS A RULE OF THE HOUSE THAT ADOPTED IT.
  *
- * The previous version had 9 names. The 2026-08-30 attack built a repository in
- * tmpdir and pushed six current agents through at once — Windsurf, ChatGPT,
- * Cody, Codeium, Amazon Q, Tabnine —, all with a trailer that
- * `git log --format=%(trailers:key=Co-authored-by)` recognized, and the rule
- * accused "1 of 9 commits" in a history where 8 commits had a co-authorship
- * trailer. This list has four times as many names and will age the same way;
- * that is why it is PLAN B, and not the policy.
+ * Until 2026-12-24 the two rules about WHO COMMITS judged every repository, with
+ * or without that file, and charged them for a policy nobody there had chosen.
+ * Measured on public repositories: `simonw/llm` failed over 13 of 50 commits with
+ * a `Co-Authored-By` its maintainer writes on purpose, and again because one
+ * contributor used two e-mails, with that person's name in the output;
+ * `anthropics/claude-code-action` failed over 19 of 50. Both ended in exit 1.
  *
- * An agent name that is also a person's name (Cody, Jules) gets in through the
- * domain, and not loose: accusing `Cody Silva <cody@empresa.com>` of being AI
- * would turn the lost list into a lost AND unfair list.
+ * So the file is the adoption, the same shape as `conteudo/` for
+ * `content-outside-code`: tracked, the rules judge; absent, they are not
+ * applicable, with this reason. rebar tracks it, and so does every project
+ * `rebar new` writes, so nothing got weaker where the policy exists.
+ *
+ * What went out with it is the ENUMERATION of agents, a regular expression of
+ * forty names kept as a plan B for repositories with no allowlist. It was
+ * documented as a lost race, and the only thing it still did was accuse
+ * strangers.
  */
-const AGENTES_ENUMERADOS =
-  /(claude|anthropic|cursor\.(com|sh)|cursoragent|copilot|codex|openai|chatgpt|devin|cognition|aider|gemini|google-labs-jules|jules@google|windsurf|codeium|sourcegraph|tabnine|amazon\s*q|amazonaws|codewhisperer|q-developer|replit|bolt\.new|v0\.dev|lovable|cline|roo-?code|kilo-?code|continue\.dev|sweep(ai|\.dev)|qodo|codium|coderabbit|greptile|ellipsis\.dev|korbit|bito\.ai|blackbox|phind|supermaven|augmentcode|zencoder|refact\.ai|sourcery|openhands|opendevin|all-hands|swe-agent|gpt-engineer|mentat|trae\.ai|marscode|comate)/i
+const naoAdotada = (r) =>
+  r.arquivos.includes(ALLOWLIST_COAUTORES)
+    ? null
+    : na(`not adopted here: no ${ALLOWLIST_COAUTORES} tracked`)
 
 /**
  * Automation that does NOT write code from a prompt: dependency bumper, image
  * formatter, release robot. It leaves the pot BEFORE classification, because
  * co-authorship by a maintenance robot is not co-authorship by AI.
  *
- * This exists because the list above ended in a loose `\[bot\]`, and that
- * wildcard asserted something false: that every GitHub App that signs a trailer
+ * This exists because the list of agents this file used to carry ended in a loose
+ * `\[bot\]`, and that wildcard asserted something false: that every GitHub App that signs a trailer
  * is an AI agent. Measured on 2026-08-30: `repo-d` was accused of "1 of 25
  * commits with AI co-authorship" and the ONLY trailer in the whole history is
  * `dependabot[bot]`. On `openkartline` the wildcard inflated the accusation
@@ -1154,8 +1160,8 @@ const AGENTES_ENUMERADOS =
  * It is the same judgment `EH_BOT` already makes one rule below, with the same
  * sentence: a bot commits, and committing does not make it an AI author. And it
  * is the opposite of what the wildcard did — enumerating who is NOT AI is safe
- * here because erring short lands in the N/A branch ("cannot be classified"),
- * and not in a silent pass.
+ * here because erring short leaves a robot outside the allowlist, which prints its
+ * name, and never a silent pass.
  */
 const AUTOMACAO_NAO_IA =
   /(dependabot|renovate|greenkeeper|snyk-bot|imgbot|allcontributors|pre-commit-ci|mergify|semantic-release|release-please|github-actions)/i
@@ -1220,7 +1226,7 @@ function coautoresDoHistorico(r) {
         if (valor) coautores.push({ valor, email: emailDeCoautor(valor) })
       }
     }
-    return { coautores, total: r.commits.length, porEnumeracaoDoTexto: null }
+    return { coautores, total: r.commits.length, lidoDoTexto: null }
   }
 
   for (const m of r.commits.join('\n').matchAll(/^co-authored-by:[ \t]*(.+)$/gim)) {
@@ -1230,7 +1236,7 @@ function coautoresDoHistorico(r) {
   return {
     coautores,
     total: r.commits.length,
-    porEnumeracaoDoTexto: log.ok ? 'git without %(trailers)' : log.erro || 'git log failed',
+    lidoDoTexto: log.ok ? 'git without %(trailers)' : log.erro || 'git log failed',
   }
 }
 
@@ -1251,6 +1257,34 @@ function coautoresDoHistorico(r) {
  * rule's proof describes, "the only contact with the compiler is the build".
  */
 const NOMES_TYPECHECK = ['typecheck', 'type-check', 'check-types', 'tipos', 'tsc']
+
+/**
+ * A script that packages or serves, by the first word of its name. A compiler in
+ * there is the one contact with the types this rule exists to refuse, and that did
+ * not change: the base proof is a `build` with `tsc` in it and nothing else. The
+ * Portuguese names are script names of the audited repositories, not prose.
+ */
+const SCRIPT_QUE_EMPACOTA =
+  /^(?:pre|post)?(?:build|bundle|compile|pack|prepack|prepare|prepublish(?:only)?|publish|release|dev|start|serve|watch|construir|compilar|empacotar|publicar)(?:$|[:._-])/i
+
+/**
+ * Whether a shell text runs the compiler as a check: the CLI in one of its three
+ * names, and not a mode that never ends or never checks.
+ *
+ * Measured on 2026-12-24 on `sindresorhus/ky`, a TypeScript library accused of
+ * having no typecheck: its `test` script is
+ * `xo && npm run build && tsc --project tsconfig.test.json && ava`, and its CI runs
+ * it on every push. The practice was there under another name, which is the same
+ * mistake as `tipos` above, one level up: the vocabulary of the SCRIPT NAME
+ * instead of what the script does.
+ */
+const confereTipos = (texto) =>
+  partirComandos(texto).some(
+    (cmd) =>
+      ['tsc', 'vue-tsc', 'tsgo'].some((cli) => invocaCli(cmd, cli)) &&
+      !temFlag(cmd, '--watch', '-w', '--init', '--version', '-v', '--help', '--showConfig') &&
+      !temFlag(cmd, '--noCheck'),
+  )
 
 // ───────────────────────────── a writer is not a checker (the `formatter` rule)
 //
@@ -1278,6 +1312,23 @@ const NOMES_TYPECHECK = ['typecheck', 'type-check', 'check-types', 'tipos', 'tsc
 
 /** npm names that put a formatter in the repository. */
 const FERRAMENTAS_DE_FORMATO = ['prettier', '@biomejs/biome', 'dprint']
+
+/**
+ * Linters whose own rule set judges LAYOUT with nothing to configure: xo, and the
+ * standard family. `xo` and `standard` with no flag come back non-zero over a
+ * wrong indent or a stray semicolon; `--fix` rewrites.
+ *
+ * Measured on 2026-12-24: `sindresorhus/ky` runs `xo` first thing in its `test`
+ * script and was told "no prettier, biome or dprint".
+ *
+ * The name has to be the PROGRAM of the command, unlike the other families:
+ * "standard" is an ordinary word, and `eslint --config standard .` or
+ * `commitlint --extends standard` run something else.
+ */
+const LINTERS_COM_LAYOUT = ['xo', 'standard', 'semistandard', 'ts-standard', 'standardx']
+const RE_LINTER_COM_LAYOUT = new RegExp(
+  `^\\s*(?:[A-Za-z_]+=\\S+\\s+)*(?:(?:npx|bunx|pnpx|npm\\s+exec|(?:pnpm|yarn)(?:\\s+exec|\\s+dlx)?)\\s+(?:--?\\S*\\s+)*)?(?:\\S*/)?(?:${LINTERS_COM_LAYOUT.join('|')})(?=\\s|$)`,
+)
 
 /**
  * Plugins that make `eslint` itself judge FORMATTING, and not only defects.
@@ -1344,6 +1395,11 @@ const temSubcomando = (comando, ...nomes) =>
  *   eslint     only counts with one of the plugins above declared, and only
  *              without `--fix` — with it, the layout is silently rewritten and
  *              the command comes back green.
+ *   xo         and the standard family check unless `--fix` appears.
+ *   ruff       `format` rewrites, and checks with `--check` or `--diff`; `black`
+ *              the same. They are here because a repository with a package.json
+ *              and Python in it is one repository, and rebar's own v0.1.0 notes
+ *              listed `ruff format --check` as a false positive still open.
  *
  * A false negative here (a legitimate check this does not recognize) costs an
  * accusation on someone who is doing it right, which is the expensive error.
@@ -1362,10 +1418,12 @@ function confereFormato(texto, dependencias) {
     }
     if (invocaCli(cmd, 'dprint')) return temSubcomando(cmd, 'check')
     if (invocaRustfmt(cmd)) return temFlag(cmd, '--check')
+    if (invocaPython(cmd)) return temFlag(cmd, '--check', '--diff')
     if (invocaCli(cmd, 'eslint')) {
       if (temFlag(cmd, '--fix')) return false
       return temEstiloNoEslint(dependencias)
     }
+    if (RE_LINTER_COM_LAYOUT.test(cmd)) return !temFlag(cmd, '--fix')
     return false
   })
 }
@@ -1388,10 +1446,18 @@ function confereFormato(texto, dependencias) {
  */
 const invocaRustfmt = (cmd) => /(^|[\s"'/\\])(cargo\s+fmt|rustfmt)([\s"']|$)/.test(cmd)
 
+/** The Python pair: `ruff format` (never `ruff check`, which is a linter) and `black`. */
+const invocaPython = (cmd) =>
+  (invocaCli(cmd, 'ruff') && temSubcomando(cmd, 'format')) || invocaCli(cmd, 'black')
+
 /** Whether a command calls a dedicated formatter at all, checking or not. */
 const invocaFormatador = (texto) =>
   partirComandos(texto).some(
-    (cmd) => ['prettier', 'biome', 'dprint'].some((n) => invocaCli(cmd, n)) || invocaRustfmt(cmd),
+    (cmd) =>
+      ['prettier', 'biome', 'dprint'].some((n) => invocaCli(cmd, n)) ||
+      invocaRustfmt(cmd) ||
+      invocaPython(cmd) ||
+      RE_LINTER_COM_LAYOUT.test(cmd),
   )
 
 /**
@@ -1650,7 +1716,12 @@ function escritasDeEnv(r, nomes) {
 // Everything else stays accused, and rebar itself is the case the rule must keep
 // catching: `tooling/hooks/pre-commit` has a shebang, `core.hooksPath` points at
 // that COMMITTED directory, and git runs it directly.
-const RE_HOOK_HUSKY = /^\.husky\/[^/]+$/
+//
+// NESTED TOO. `cd .. && husky web/.husky` in the `prepare` of a package one folder
+// down is the form the husky docs give for a repository whose package.json is not at
+// the root, and it does the same thing to `web/.husky/_`. The v0.1.0 notes listed it
+// as a false positive still open: the path was anchored at the root.
+const RE_HOOK_HUSKY = /(?:^|\/)\.husky\/[^/]+$/
 
 const PORQUE_HUSKY =
   '.husky/_/h sources them with `sh -e`, so git never executes the committed file'
@@ -1671,6 +1742,52 @@ function huskyV9(r) {
   const m = /(\d+)\s*\./.exec(faixa) || /(\d+)\s*$/.exec(faixa)
   if (!m) return null
   return Number(m[1]) >= 9 ? m[1] : null
+}
+
+// ────────── a hook that is COPIED into .git/hooks carries the bit it gets there
+//
+// MEASURED ON 2026-12-24, on `anthropics/claude-code-action`: the rule asked for
+// `git update-index --chmod=+x base-action/scripts/pre-push scripts/pre-commit`.
+// Next to each of the two there is an `install-hooks.sh` with
+//
+//     cp scripts/pre-commit .git/hooks/pre-commit
+//     chmod +x .git/hooks/pre-commit
+//
+// Git runs the COPY, and the installer gives the copy its bit. The mode of the
+// tracked file decides nothing, the same as in husky 9.
+//
+// BOTH HALVES, AND IN THE SAME FILE. A `cp` alone keeps 100644, so on Linux the
+// copy is as mute as the original and the accusation stands; a symlink into
+// .git/hooks runs the tracked file itself, so it stands there too.
+const RE_INSTALADOR =
+  /\.(?:sh|bash|zsh|[cm]?[jt]s|py|rb)$|(?:^|\/)(?:Makefile|[Jj]ustfile|package\.json|[^./]+)$/
+const RE_COPIA = /\b(?:cp|install|copyFile(?:Sync)?|cpSync|shutil\.copy\w*)\b/
+const RE_DA_BIT =
+  /\bchmod\s+(?:[augo]*\+[rwx]*x|0?[0-7]*[1357][0-7]{0,2})\b|\bchmod(?:Sync)?\s*\(.*0o?7|\binstall\s.*-m\s*0?7/
+
+/** The tracked file that copies this hook into .git/hooks and makes it executable. */
+function instaladorDoHook(r, hook) {
+  for (const rel of r.arquivos) {
+    if (rel === hook || !RE_INSTALADOR.test(rel) || IGNORAR.test(rel)) continue
+    try {
+      if (statSync(join(r.dir, rel)).size > 128 * 1024) continue
+    } catch {
+      continue
+    }
+    const texto = ler(r.dir, rel)
+    if (texto === null || !/\.git[/\\]hooks|hooksPath|git-path\s+hooks/.test(texto)) continue
+    const linhas = texto.split('\n').map((l) => l.replace(/(^|\s)#.*$/, '$1'))
+    // The source as written, from the root or from the installer's own package:
+    // `scripts/pre-push` in base-action/scripts/install-hooks.sh.
+    const ehEste = (palavra) => {
+      const p = palavra.replace(/^(?:\.{1,2}\/)+/, '')
+      if (p.endsWith('/*')) return `/${pastaDe(hook)}`.endsWith(`/${p.slice(0, -1)}`)
+      return p.length > 0 && `/${hook}`.endsWith(`/${p}`)
+    }
+    const copia = linhas.some((l) => RE_COPIA.test(l) && l.split(/[\s"'(),;]+/).some(ehEste))
+    if (copia && linhas.some((l) => RE_DA_BIT.test(l))) return rel
+  }
+  return null
 }
 
 // ───────────────────────────────── what is, and what is NOT, a content literal
@@ -2452,7 +2569,7 @@ export const REGRAS = [
     id: 'typecheck',
     classe: 'determinística',
     nivel: 'N0',
-    titulo: 'has a typecheck script',
+    titulo: 'something other than the build checks the types',
     checar: (r) => {
       const ilegivel = manifestoIlegivel(r)
       if (ilegivel) return ilegivel
@@ -2472,9 +2589,12 @@ export const REGRAS = [
       if (typescript.every((a) => /\.d\.ts$/i.test(a)))
         return na('only declaration files (.d.ts), no TypeScript source to check')
       const nomes = nomesDeScripts(r)
-      return NOMES_TYPECHECK.some((n) => nomes.has(n))
-        ? null
-        : `no tracked package.json has script ${NOMES_TYPECHECK.join(', ')}`
+      if (NOMES_TYPECHECK.some((n) => nomes.has(n))) return null
+      // Under another name, or straight in the workflow. See `confereTipos`.
+      const outros = scriptsDeTodos(r).filter(([nome]) => !SCRIPT_QUE_EMPACOTA.test(nome))
+      if (outros.some(([, corpo]) => confereTipos(corpo))) return null
+      if (confereTipos(comandosEfetivosDoCi(r))) return null
+      return `no script named ${NOMES_TYPECHECK.join(', ')}, and no other script or CI step outside the build runs tsc, vue-tsc or tsgo`
     },
   },
 
@@ -2510,10 +2630,11 @@ export const REGRAS = [
       // the point: the check is what the rule wants, the declaration is only
       // how it tells the two accusations apart. A repository that checks
       // through `npx` without declaring the package is already past, above.
-      if (!FERRAMENTAS_DE_FORMATO.some((f) => d[f]) && !temEstiloNoEslint(d))
-        return 'no prettier, biome or dprint'
-
       const escritores = scripts.filter(([, corpo]) => invocaFormatador(corpo)).map(([n]) => n)
+      const declaradas = [...FERRAMENTAS_DE_FORMATO, ...LINTERS_COM_LAYOUT]
+      if (!escritores.length && !declaradas.some((f) => d[f]) && !temEstiloNoEslint(d))
+        return 'no prettier, biome, dprint, xo or standard'
+
       return escritores.length
         ? `script ${escritores.slice(0, 3).join(', ')} only rewrites — nothing fails when a file is out of format (prettier --check, biome ci, dprint check)`
         : 'formatter declared and never invoked: no script and no CI step runs it'
@@ -2526,7 +2647,11 @@ export const REGRAS = [
     nivel: 'N2',
     titulo: 'reads env and documents it in .env.example',
     checar: (r) => {
-      if (!r.varsEnv.size) return na('does not read environment variables')
+      // The reason names the languages it read. `simonw/llm` is Python, reads two
+      // variables with `os.environ`, and was told it "does not read environment
+      // variables": a rule that looked nowhere cannot say there is nothing.
+      if (!r.varsEnv.size)
+        return na('no JavaScript or TypeScript here reads an environment variable')
       const lidas = [...r.varsEnv.keys()]
       const semDoc = r.envExemplos.length
         ? lidas.filter((v) => !documentadaPara(r, v, r.varsEnv.get(v)))
@@ -2587,14 +2712,22 @@ export const REGRAS = [
 
   {
     id: 'notice',
-    classe: 'determinística',
+    // A HEURISTIC, and it was deterministic until 2026-12-24 with a proof that
+    // quoted section 4(d) of the license and stopped halfway: the section asks for
+    // a readable copy of the attribution notices IF the Work includes a NOTICE file.
+    // A repository that has none owes none. `simonw/llm` was failed over it. What is
+    // left is a suggestion, worth one line and never an exit code: a project that
+    // wants its attribution to travel with the copies writes the file.
+    classe: 'heurística',
     nivel: 'N7',
     titulo: 'Apache-2.0 accompanied by a NOTICE',
     checar: (r) => {
       const lic = r.arquivos.find((a) => /^LICEN[CS]E/i.test(a))
       if (!lic) return na('no LICENSE — the `licenca` rule is the one that demands it')
       if (!/Apache License/i.test(ler(r.dir, lic) || '')) return na('the license is not Apache')
-      return r.arquivos.some((a) => /^NOTICE/i.test(a)) ? null : 'Apache license with no NOTICE'
+      return r.arquivos.some((a) => /^NOTICE/i.test(a))
+        ? null
+        : 'Apache license with no NOTICE: allowed, and with one the attribution travels with every copy'
     },
   },
 
@@ -2626,7 +2759,15 @@ export const REGRAS = [
       const hooks = husky ? todos.filter((h) => !RE_HOOK_HUSKY.test(h)) : todos
       if (!hooks.length) return na(`hooks managed by husky ${husky} — ${PORQUE_HUSKY}`)
       const modos = modosDoIndice(r.dir)
-      const mudos = hooks.filter((h) => modos.get(h) !== '100755')
+      const semBit = hooks.filter((h) => modos.get(h) !== '100755')
+      const copiados = new Map(
+        semBit.map((h) => [h, instaladorDoHook(r, h)]).filter(([, instalador]) => instalador),
+      )
+      if (copiados.size === hooks.length)
+        return na(
+          `copied into .git/hooks by ${[...new Set(copiados.values())].join(', ')}, which sets the bit there`,
+        )
+      const mudos = semBit.filter((h) => !copiados.has(h))
       return mudos.length
         ? `no execute bit in the index, git ignores them on Linux: ${mudos.join(', ')}` +
             ` — fix with: git update-index --chmod=+x ${mudos.join(' ')}`
@@ -2679,64 +2820,25 @@ export const REGRAS = [
     checar: (r) => {
       if (!r.commits.length) return na('repository with no commit')
 
-      const { coautores: brutos, total, porEnumeracaoDoTexto } = coautoresDoHistorico(r)
+      const fora = naoAdotada(r)
+      if (fora) return fora
+
+      const { coautores: brutos, total, lidoDoTexto } = coautoresDoHistorico(r)
       // Maintenance automation leaves before any count, so that it appears
       // neither in the verdict nor in the printed NUMBER — see AUTOMACAO_NAO_IA.
       const coautores = brutos.filter((x) => !AUTOMACAO_NAO_IA.test(x.valor))
-
-      // Zero co-authorship trailers is the only verdict that does NOT depend on
-      // knowing who is AI and who is a person: there is no co-author at all,
-      // therefore no AI co-author. It holds with and without an allowlist, and
-      // it is the case of this repository's 11 commits. It leaves before
-      // everything else so the N/A branch below never swallows a repository
-      // that is genuinely clean.
       if (!coautores.length) return null
 
       const lista = lerAllowlistCoautores(r)
       if (lista.estado === 'ilegivel')
         return `${ALLOWLIST_COAUTORES} is tracked and I could not read it: ${lista.erro}`
 
-      const fonte = porEnumeracaoDoTexto
-        ? ' (trailers read from the text: ' + porEnumeracaoDoTexto + ')'
-        : ''
-
-      if (lista.estado === 'ok') {
-        const forasteiros = coautores.filter((x) => !x.email || !lista.emails.has(x.email))
-        if (!forasteiros.length) return null
-        return (
-          `${forasteiros.length} of ${total} commits with a co-author outside ${ALLOWLIST_COAUTORES}: ` +
-          [...new Set(forasteiros.map((x) => x.valor))].slice(0, 3).join(' · ') +
-          fonte
-        )
-      }
-
-      // Without an allowlist only ENUMERATION is left, and enumeration is the
-      // form this fix exists to abandon: measured on 2026-08-30, the list of 9
-      // agents let Windsurf, ChatGPT, Cody, Codeium, Amazon Q and Tabnine
-      // through in one go. Here it survives for a narrow reason: rebar-check
-      // runs against a THIRD PARTY's repository, which does not have rebar's
-      // allowlist, and turning the rule off there would trade a leaky gate for
-      // no gate at all.
-      //
-      // What changes is what enumeration has the right to ASSERT. Found a known
-      // agent, it fails — enumeration proves presence. Found none, it does NOT
-      // pass: it becomes N/A saying there is a co-author that cannot be
-      // classified. Enumeration does not prove absence, and a "✓" there would
-      // be the checker asserting what it does not know. Same discipline as the
-      // `na()` at the top of this file: what cannot be decided leaves the
-      // denominator, with the reason printed.
-      const suspeitos = coautores.filter((x) => AGENTES_ENUMERADOS.test(x.valor))
-      if (suspeitos.length) {
-        return (
-          `${suspeitos.length} of ${total} commits with AI co-authorship, by ENUMERATION ` +
-          `(no ${ALLOWLIST_COAUTORES} tracked): ` +
-          [...new Set(suspeitos.map((x) => x.valor))].slice(0, 3).join(' · ') +
-          fonte
-        )
-      }
-      return na(
-        `${coautores.length} co-author(s) and no ${ALLOWLIST_COAUTORES} tracked — ` +
-          'only known agents can be enumerated, and enumeration does not prove absence',
+      const forasteiros = coautores.filter((x) => !x.email || !lista.emails.has(x.email))
+      if (!forasteiros.length) return null
+      return (
+        `${forasteiros.length} of ${total} commits with a co-author outside ${ALLOWLIST_COAUTORES}: ` +
+        [...new Set(forasteiros.map((x) => x.valor))].slice(0, 3).join(' · ') +
+        (lidoDoTexto ? ` (trailers read from the text: ${lidoDoTexto})` : '')
       )
     },
   },
@@ -2748,6 +2850,8 @@ export const REGRAS = [
     titulo: 'consistent author identity',
     checar: (r) => {
       if (!r.autores.length) return na('repository with no commit')
+      const fora = naoAdotada(r)
+      if (fora) return fora
       const humanos = r.autores.filter((a) => !EH_BOT.test(a))
       if (!humanos.length) return na('only bot commits')
       const ids = new Set(humanos)
@@ -2877,38 +2981,23 @@ export const REGRAS = [
         )
       }
 
-      // 2 · NO COLLISION, BUT THE REPOSITORY ALREADY DECLARED WHO IS HUMAN. The
-      //     list is the SAME one the co-authorship rule uses, on purpose: the
-      //     question is the same — "who is human on this project?" — and two
-      //     lists diverge. Its header already says that whoever answers for the
-      //     commit is the owner of the e-mail.
+      // 2 · NO COLLISION: THE REPOSITORY DECLARED WHO IS HUMAN. The list is the
+      //     SAME one the co-authorship rule uses, on purpose: the question is the
+      //     same — "who is human on this project?" — and two lists diverge. Its
+      //     header already says that whoever answers for the commit is the owner of
+      //     the e-mail.
       const lista = lerAllowlistCoautores(r)
-      if (lista.estado === 'ok') {
-        const forasteiros = partes.filter((p) => !p.email || !lista.emails.has(p.email))
-        return forasteiros.length
-          ? `${forasteiros.length} author(s) outside ${ALLOWLIST_COAUTORES}: ` +
-              `${forasteiros
-                .slice(0, 3)
-                .map((p) => p.id)
-                .join(', ')} — ` +
-              `if they are people on the project, add the e-mail there`
-          : null
-      }
-
-      // 3 · NO COLLISION AND NO LIST. The ruler has no way of knowing whether
-      //     these are N people or one person with N identities, and inventing
-      //     an answer is what it used to do. `na` leaves the denominator with
-      //     the reason in plain sight: a declared non-measurement is worth more
-      //     than a guess, and the reason points at the fix.
-      const pessoal = partes.filter(
-        (p) => p.email && !/@users\.noreply\.github\.com$/.test(p.email),
-      )
-      const extra = pessoal.length ? `; ${pessoal.length} with a personal e-mail exposed` : ''
-      return na(
-        `${ids.size} identities with no name and no e-mail collision${extra} — ` +
-          `either they are ${ids.size} people, or one with ${ids.size} identities, and with no ` +
-          `${ALLOWLIST_COAUTORES} tracked there is no way to decide`,
-      )
+      if (lista.estado !== 'ok')
+        return `${ALLOWLIST_COAUTORES} is tracked and I could not read it: ${lista.erro}`
+      const forasteiros = partes.filter((p) => !p.email || !lista.emails.has(p.email))
+      return forasteiros.length
+        ? `${forasteiros.length} author(s) outside ${ALLOWLIST_COAUTORES}: ` +
+            `${forasteiros
+              .slice(0, 3)
+              .map((p) => p.id)
+              .join(', ')} — ` +
+            `if they are people on the project, add the e-mail there`
+        : null
     },
   },
 

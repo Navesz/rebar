@@ -652,15 +652,20 @@ titulo('3f · a name and a commit message with invisible characters reach the an
     // One plain file ALSO on disk, with the same bytes: rebar-check reads the
     // working tree. The name with U+200B stays index-only.
     writeFileSync(join(repo, 'README.md'), 'notas\n')
+    // The co-authorship rule judges only a repository that adopted it, with this file
+    // tracked; the bytes do not matter here, nobody in the trailer is in it.
+    writeFileSync(join(repo, '.rebar-coauthors'), 'notas\n')
     git(
       ['update-index', '-z', '--add', '--index-info'],
       Buffer.from(
-        ['README.md', nomeRastreado].map((caminho) => `100644 ${blob}\t${caminho}\0`).join(''),
+        ['.rebar-coauthors', 'README.md', nomeRastreado]
+          .map((caminho) => `100644 ${blob}\t${caminho}\0`)
+          .join(''),
         'utf8',
       ),
     )
     const arvore = git(['write-tree']).trim()
-    // The trailer names a known agent, so ai-coauthorship fails and prints it. The
+    // The trailer names somebody outside the list, so ai-coauthorship fails and prints it. The
     // tags ride on it; U+200B stays out of the message, so a `<U+200B>` in the
     // security answer can only come from the file name.
     const mensagem =

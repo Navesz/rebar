@@ -1,6 +1,6 @@
 {
   "rule": "ai-coauthorship",
-  "why": "Both trees have the SAME file: only the history changes, so the proof measures exactly what the rule reads. The fail side uses the Cursor trailer in lower case (`Co-authored-by:`) because the naive regex looks only for `Claude` with a capital C and covers 15% of the measured problem; the pass side has a commit that CITES Claude and Copilot in the body, which is the false positive that shows up the moment somebody removes the `^` or the `/m` from the regex and it starts matching the bare word in the middle of the text.",
+  "why": "Both trees have the SAME file: only the history changes, so the proof measures exactly what the rule reads. The fail side uses the Cursor trailer in lower case (`Co-authored-by:`) because the naive regex looks only for `Claude` with a capital C and covers 15% of the measured problem; the pass side has a commit that CITES Claude and Copilot in the body, which is the false positive that shows up the moment somebody removes the `^` or the `/m` from the regex and it starts matching the bare word in the middle of the text. Both sides track the same `.rebar-coauthors`, because the rule only judges a repository that adopted it, and what this case measures is the trailer.",
   "pass": {
     "commits": [
       {

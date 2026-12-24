@@ -1,0 +1,10 @@
+{
+  "name": "prova-formatter-standard",
+  "private": true,
+  "scripts": {
+    "lint": "standard"
+  },
+  "devDependencies": {
+    "standard": "^17.1.0"
+  }
+}

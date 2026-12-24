@@ -1,0 +1,15 @@
+{
+  "rule": "hooks-executable",
+  "why": "Measured on 2026-12-24 on `anthropics/claude-code-action`: the rule asked for `git update-index --chmod=+x scripts/pre-commit`, about a hook that `scripts/install-hooks.sh` copies into .git/hooks and makes executable there. Git runs the copy, so the mode of the tracked file decides nothing. The two installers differ in ONE line, the `chmod +x`: a plain `cp` keeps 100644, and on Linux the copy is as mute as the original, so without that line the accusation is right. Whoever exempts on the copy alone turns the fail side green; whoever ignores the installer turns the pass side red.",
+  "pass": {
+    "estado": "na",
+    "modos": {
+      "scripts/pre-commit": "100644"
+    }
+  },
+  "fail": {
+    "modos": {
+      "scripts/pre-commit": "100644"
+    }
+  }
+}
