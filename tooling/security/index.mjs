@@ -286,6 +286,7 @@ function varrerSegredos(dir) {
     !dados ||
     !Array.isArray(dados.achados) ||
     !Array.isArray(dados.fracos) ||
+    !Array.isArray(dados.pulos?.ilegiveis) ||
     typeof dados.varridos !== 'number'
   ) {
     throw new Error('the secret scanner JSON changed shape — this rule reads it wrong now')
@@ -549,7 +550,6 @@ export const REGRAS = [
      */
     checar: (r) => {
       const varredura = varrerSegredos(r.dir)
-      const naoLidos = varredura.pulos?.ilegiveis?.length || 0
 
       // The scanner reports paths relative to the GIT ROOT it discovers from its
       // cwd; `lerRepo` reports them relative to the TARGET. The two coincide
@@ -562,6 +562,10 @@ export const REGRAS = [
         lista
           .filter((a) => a.caminho.startsWith(prefixo))
           .map((a) => ({ ...a, caminho: a.caminho.slice(prefixo.length) }))
+      // Each one is `<path> — <reason>`. A file outside the target that could not be
+      // read is a gap in somebody else's verdict.
+      const ilegiveis = varredura.pulos.ilegiveis.filter((x) => x.startsWith(prefixo))
+      const naoLidos = ilegiveis.length
 
       // PROOF MATERIAL, BY THE MARKER THE TOOLKIT ALREADY USES. This repository
       // tracks case files stuffed with credentials that are fake on purpose,
@@ -632,7 +636,7 @@ export const REGRAS = [
         if (naoLidos > 0) {
           throw new Error(
             `could not read ${naoLidos} tracked file(s) whole, and found nothing in the rest: ` +
-              resumir(varredura.pulos.ilegiveis, 3) +
+              resumir(ilegiveis, 3) +
               ' — an incomplete scan is not a pass',
           )
         }

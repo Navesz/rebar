@@ -1152,8 +1152,8 @@ const naoAdotada = (r) =>
  * co-authorship by a maintenance robot is not co-authorship by AI.
  *
  * This exists because the list of agents this file used to carry ended in a loose
- * `\[bot\]`, and that wildcard asserted something false: that every GitHub App that signs a trailer
- * is an AI agent. Measured on 2026-08-30: `repo-d` was accused of "1 of 25
+ * `\[bot\]`, and that wildcard asserted something false: that every GitHub App
+ * that signs a trailer is an AI agent. Measured on 2026-08-30: `repo-d` was accused of "1 of 25
  * commits with AI co-authorship" and the ONLY trailer in the whole history is
  * `dependabot[bot]`. On `openkartline` the wildcard inflated the accusation
  * from 2 to 6 — 4 of the 6 were dependabot and only 2 were Claude, so the
