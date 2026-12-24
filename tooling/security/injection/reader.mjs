@@ -120,11 +120,20 @@ const MEMORIA_DO_INDICE = new Map()
 
 function indiceDoGit(dir, { semMemoria = false } = {}) {
   const chave = resolve(dir)
-  if (!semMemoria && MEMORIA_DO_INDICE.has(chave)) return MEMORIA_DO_INDICE.get(chave)
+  if (!semMemoria && MEMORIA_DO_INDICE.has(chave)) return MEMORIA_DO_INDICE.get(chave)()
   if (semMemoria) MEMORIA_DE_REPOSITORIO.delete(chave)
-  const indice = lerDoGit(chave)
-  MEMORIA_DO_INDICE.set(chave, indice)
-  return indice
+  // A failure is kept as well: every rule asks, and reading it again would fail again.
+  let responder
+  try {
+    const indice = lerDoGit(chave)
+    responder = () => indice
+  } catch (e) {
+    responder = () => {
+      throw e
+    }
+  }
+  MEMORIA_DO_INDICE.set(chave, responder)
+  return responder()
 }
 
 /** The index of git, raw: what it tracks, then every blob once. */

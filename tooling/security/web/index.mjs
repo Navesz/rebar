@@ -68,9 +68,20 @@ const repositorioDe = (lido, comAllowlist) =>
     comAllowlist,
   })
 
+/** Builds the index before any rule asks: with none there is no answer to give. */
+function abrir(lido, comAllowlist) {
+  const repositorio = repositorioDe(lido, comAllowlist)
+  try {
+    repositorio.lerIndice()
+  } catch (e) {
+    throw new ScanError('unreadable', `It could not be judged: ${e.message}.`)
+  }
+  return repositorio
+}
+
 /** The paths the rules looked for and did not find read, and the agent files among them. */
 function perguntar(lido, comAllowlist) {
-  const repositorio = repositorioDe(lido, comAllowlist)
+  const repositorio = abrir(lido, comAllowlist)
   julgar({ dir: repositorio }, REGRAS_DO_INDICE)
   const deAgente = repositorio
     .lerIndice()
@@ -79,7 +90,7 @@ function perguntar(lido, comAllowlist) {
 }
 
 function responder(lido, { allowlist, excerpts, limites }) {
-  const repositorio = repositorioDe(lido, allowlist)
+  const repositorio = abrir(lido, allowlist)
   const resultados = julgar({ dir: repositorio }, REGRAS_DO_INDICE)
   const indice = repositorio.lerIndice()
   return montarResultado({
@@ -146,8 +157,9 @@ export async function scanFiles(files, options = {}) {
       return {
         caminho: path,
         modo: mode,
-        // A file with no content and no id is itself, and no other.
-        oid: oid ?? (await idDoBlob(conteudo ?? bytesUtf8(path))),
+        // Two paths with one id are one content, so a file with neither gets an id no
+        // content can have.
+        oid: oid ?? (conteudo ? await idDoBlob(conteudo) : `no content: ${path}`),
         tamanho: conteudo?.length ?? size ?? 0,
         bytes: conteudo,
       }

@@ -28,6 +28,8 @@ bytes as before.
 - **`agent-bypass-invocation`** and **`unpinned-remote-exec`** took time with the square of
   the length on text written for it: 3 s on a hook of 20,000 spaces, 22 s on a line of 40,000
   code spans. They now take milliseconds.
+- Links between folders that show each other without end are exit 127, a broken measurement.
+  Ten small folders used to take all the memory there was.
 
 ## [0.2.1] — 2026-12-24
 

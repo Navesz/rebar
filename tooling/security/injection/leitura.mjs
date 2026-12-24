@@ -523,6 +523,16 @@ export function anotarAtributo(a, atributo, info) {
   if (atributo === 'export-subst' && definido) a.exportSubst = true
 }
 
+/**
+ * The most paths the folder links of one repository may show. A folder that links to its
+ * siblings, which link back, shows them again under each name: measured, 8 folders with 56
+ * such links are 767,264 paths and 18 s, and 10 folders do not fit in memory. A link to a
+ * shared folder shows its files once per link; the 17 repositories of the corpus cloned
+ * here on 2026-12-24 show none that way. Past the limit nothing is judged, which is a
+ * broken measurement and never a pass.
+ */
+export const LIMITE_DE_MONTADOS = 100_000
+
 /** The shape of a target with nothing tracked, or that is no repository at all. */
 export const indiceVazio = (semGit) => ({
   entradas: [],
@@ -677,6 +687,10 @@ export function montarIndice({ registros, gitlinks, blobs, lerAtributos }) {
         viaSymlink: link.caminho,
         atributos: ATRIBUTOS_NEUTROS(),
       }
+      if (virtuais.length === LIMITE_DE_MONTADOS)
+        throw new Error(
+          `links between folders show more than ${LIMITE_DE_MONTADOS} paths, so this was not read`,
+        )
       virtuais.push(virtual)
       porCaminho.set(caminho, virtual)
       if (!symlink) origem.set(virtual, fonte)

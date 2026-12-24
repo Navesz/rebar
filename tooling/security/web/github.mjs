@@ -82,7 +82,7 @@ export function agePorSi({ caminho, modo }) {
 /**
  * Something that stopped the scan before there was an answer. `code` is for the page:
  * `bad-address`, `not-found`, `empty`, `rate-limit` (then `resetAt` is a Date when GitHub
- * said one), `unreachable` or `github`.
+ * said one), `unreachable`, `github` or `unreadable`, a repository made not to be read.
  */
 export class ScanError extends Error {
   name = 'ScanError'

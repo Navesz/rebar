@@ -77,8 +77,8 @@ hand it to a model.
 own hook. `allowlist: true` makes it count, for one of yours.
 
 `scanGitHub` throws a `ScanError` when there is no answer to give. `code` is `bad-address`,
-`not-found`, `empty`, `rate-limit`, `unreachable` or `github`, and `resetAt` is when GitHub will
-answer again.
+`not-found`, `empty`, `rate-limit`, `unreachable`, `github` or `unreadable`, which is a repository
+whose links multiply until nothing could list them. `resetAt` is when GitHub will answer again.
 
 ## What it reads
 

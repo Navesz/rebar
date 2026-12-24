@@ -124,7 +124,8 @@ export interface FilesOptions extends ScanOptions {
 }
 
 export class ScanError extends Error {
-  code: 'bad-address' | 'not-found' | 'empty' | 'rate-limit' | 'unreachable' | 'github'
+  code:
+    'bad-address' | 'not-found' | 'empty' | 'rate-limit' | 'unreachable' | 'github' | 'unreadable'
   resetAt: Date | null
 }
 

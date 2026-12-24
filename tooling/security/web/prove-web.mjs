@@ -390,6 +390,28 @@ describe('the answer', () => {
     }
   })
 
+  test('folders that link to each other without end stop the scan, and quickly', async () => {
+    const n = 9
+    const arquivos = Array.from({ length: n * n }, (_, k) => [Math.floor(k / n), k % n]).map(
+      ([a, b]) =>
+        a === b
+          ? { path: `d${a}/f.md`, text: 'x' }
+          : { path: `d${a}/l${b}`, text: `../d${b}`, mode: '120000' },
+    )
+    const t = performance.now()
+    await assert.rejects(scanFiles(arquivos), { name: 'ScanError', code: 'unreadable' })
+    assert.ok(performance.now() - t < 15_000)
+    // Three of them are odd and finite.
+    const tres = arquivos.filter((f) => /^d[0-2]\/[fl][.0-2]/.test(f.path))
+    assert.equal((await scanFiles(tres)).read.tracked, 9)
+  })
+
+  test('a file with no content is not another one that has some', async () => {
+    const r = await scanFiles([{ path: 'a.md', text: 'b.md' }, { path: 'b.md' }])
+    assert.deepEqual(r.read.paths, ['a.md'])
+    assert.deepEqual(falta(r, 'no-content').paths, ['b.md'])
+  })
+
   test('the types name what the code gives, no more and no less', async () => {
     const tipos = readFileSync(new URL('./index.d.mts', import.meta.url), 'utf8')
     const exportados = [...tipos.matchAll(/^export (?:const|function|class) (\w+)/gm)].map(
