@@ -113,7 +113,8 @@ function varrer(dir, argumentos, limiteMs) {
  * `depoisDoCommit(dir, git)` after the commit of tracked mode. `json`
  * runs the scanner a second time with `--json`, so one test reads both the
  * printed summary and the structured lists. `regra` also runs rebar-security's
- * `hardcoded-secret` over the same repository, as `{ codigo, resultado }`.
+ * `hardcoded-secret` over the same repository, or over the folder it names, as
+ * `{ codigo, resultado }`.
  */
 async function comArquivos(
   arquivos,
@@ -157,7 +158,8 @@ async function comArquivos(
       resultado.json = JSON.parse(estruturado.stdout)
     }
     if (regra) {
-      const p = spawnSync(process.execPath, [REGUA, '--json', '--rule=hardcoded-secret', dir], {
+      const alvo = regra === true ? dir : join(dir, regra)
+      const p = spawnSync(process.execPath, [REGUA, '--json', '--rule=hardcoded-secret', alvo], {
         encoding: 'utf8',
         env: AMBIENTE,
         windowsHide: true,
@@ -618,6 +620,19 @@ describe('the secret scanner · a verdict covers whole files', { concurrency: 2 
     // repository is not accused of a credential nobody saw.
     assert.deepEqual([r.regra.codigo, r.regra.resultado.estado], [127, 'quebrou'])
     assert.match(r.regra.resultado.motivo, /could not read 1 tracked file\(s\) whole.*b\.mjs/)
+    // The rule judges its target. A blob missing in another folder of the same
+    // repository is a gap in the verdict of that folder, not of this one.
+    const fora = { 'app/a.mjs': 'export const a = 1\n', 'lib/b.mjs': 'export const b = 2\n' }
+    const estadoDe = async (pasta) => {
+      const saida = await comArquivos(fora, {
+        rastreado: true,
+        regra: pasta,
+        depoisDoCommit: semBlob('lib/b.mjs'),
+      })
+      return [saida.regra.codigo, saida.regra.resultado.estado]
+    }
+    assert.deepEqual(await estadoDe('app'), [0, 'passou'])
+    assert.deepEqual(await estadoDe('lib'), [127, 'quebrou'])
     const comAchado = await comArquivos(
       { 'a.mjs': `export const t = '${TOKEN}'\n`, 'b.mjs': 'export const b = 2\n' },
       { rastreado: true, regra: true, depoisDoCommit: semBlob('b.mjs') },
@@ -876,6 +891,12 @@ describe(
 // HOLE 14 of the scanner: values that say they are not a credential. The pairs of
 // each shape are the `hardcoded-secret__*` cases; here are the tables, one line per
 // shape, because a list of prefixes or of words is where the next one is forgotten.
+//
+// EVERY NAME AND EVERY VALUE IS CUT, and `~` marks where: `cortado` takes it out
+// when the table is read. Splitting only the value was not enough. The first version
+// of these tables kept a key and the first half of its value in one literal, and
+// GitGuardian, which reads this repository too, opened three incidents over them.
+const cortado = (s) => s.replaceAll('~', '')
 describe(
   'the secret scanner · a value that says it is not a credential',
   { concurrency: 2 },
@@ -905,15 +926,17 @@ describe(
         'sk-ant-api03-' + 'x'.repeat(40),
         'sk-proj-' + 'X'.repeat(48),
         'AKIA' + X(16),
-        'apiToken: "' + 'glpat-' + '0'.repeat(20) + '"',
-        'apiKey: "sk-ant-api03-' + '…"',
-        'api_key = "7f3c9a1b...' + '"',
-        'Authorization: ' + 'Bearer eyJhbGciOi...',
-        'password="' + '$GH_TOKEN"',
-        'password="' + '$password"',
-        "--password='" + "$PGPASSWORD'",
-        'const s = "sk-' + 'env-openai-key-must-not-leak"',
-        'const s = "sk-' + 'STORED-KEY-MUST-NOT-LEAK"',
+        ...[
+          `api~Token: "gl~pat-${'0'.repeat(20)}"`,
+          'api~Key: "sk~-ant-api03-…"',
+          'api~_key = "7f3c~9a1b..."',
+          'Author~ization: Bea~rer eyJh~bGciOi...',
+          'pass~word="$GH_TOKEN"',
+          'pass~word="$pass~word"',
+          "--pass~word='$PGPASS~WORD'",
+          'const s = "sk~-env-openai-key-must-not-leak"',
+          'const s = "sk~-STORED-KEY-MUST-NOT-LEAK"',
+        ].map(cortado),
       ]
       const r = await comArquivos(arquivosDe(casos, 'src/v*.txt'), { json: true })
       assert.deepEqual(linhasAcusadas(r.json, casos, 'src/v*.txt'), [])
@@ -925,16 +948,18 @@ describe(
         // One character out of the run is enough to stop being a drawing.
         'ghp_' + X(18) + 'a' + X(17),
         'AKIA' + X(15) + 'Z',
-        // 32 characters are visible, whatever is glued after them.
-        'apiKey: "7f3c9a1b5e2d8046' + 'c4a7b9e1f2306d58..."',
-        // A password may end in dots: a person typed it.
-        'password: "Tr0ub4dor' + '..."',
-        "password: '" + "$ECRET2024'",
-        "password: '" + "$ecretPassw0rd'",
-        // A prefix and a UUID: no capital, no long run, and digits.
-        'const s = "sk-' + 'lf-3f9a1c2e-7b4d-4e8a-9c1f-5d2b8e6a0f47"',
-        // Words with a run too long to be one.
-        'const s = "sk-' + 'my-qwkzvbnmplkjhgfdsaqw"',
+        ...[
+          // 32 characters are visible, whatever is glued after them.
+          'api~Key: "7f3c9a1b~5e2d8046~c4a7b9e1~f2306d58..."',
+          // A password may end in dots: a person typed it.
+          'pass~word: "Tr0u~b4dor..."',
+          "pass~word: '$ECR~ET2024'",
+          "pass~word: '$ecr~etPassw0rd'",
+          // A prefix and a UUID: no capital, no long run, and digits.
+          'const s = "sk~-lf-3f9a~1c2e-7b4d-4e8a-9c1f-5d2b~8e6a0f47"',
+          // Words with a run too long to be one.
+          'const s = "sk~-my-qwkzvb~nmplkjhgfdsaqw"',
+        ].map(cortado),
       ]
       const r = await comArquivos(arquivosDe(casos, 'src/v*.txt'), { json: true })
       assert.deepEqual(linhasAcusadas(r.json, casos, 'src/v*.txt'), casos)
@@ -942,11 +967,11 @@ describe(
 
     test('WARNS · a value that names itself, where examples live, printed and counted', async () => {
       const arquivos = {
-        'readme.md': "  token: 'secret" + "123'\n",
-        'test/hooks.ts': "headers: { Authorization: 'Bearer " + "expired-token' }\n",
-        'pkg/client_test.go': 'req.Token = "refreshed-' + 'token-123"\n',
-        'src/options.ts': "/**\nUsage:\n  token: 'secret" + "123'\n*/\nexport {}\n",
-        'src/run.sh': '# password=' + 'helper-token\n',
+        'readme.md': cortado("  tok~en: 'sec~ret123'\n"),
+        'test/hooks.ts': cortado("headers: { Author~ization: 'Bea~rer expired-tok~en' }\n"),
+        'pkg/client_test.go': cortado('req.Tok~en = "refreshed-tok~en-123"\n'),
+        'src/options.ts': cortado("/**\nUsage:\n  tok~en: 'sec~ret123'\n*/\nexport {}\n"),
+        'src/run.sh': cortado('# pass~word=helper-tok~en\n'),
       }
       const r = await comArquivos(arquivos, { rastreado: true, json: true, regra: true })
       assert.equal(r.codigo, 0, r.saida)
@@ -960,17 +985,17 @@ describe(
     test('FINDS · the same values in production code, and any other value where examples live', async () => {
       const casos = {
         // The place: production code, and code right after a comment or a glob.
-        'src/db.ts': "const password = 'secret" + "123'\n",
-        'src/after.ts': "/* a note */\nconst password = 'secret" + "123'\n",
-        'src/glob.ts': "const g = 'src/**' + '/*.ts'\nconst password = 'secret" + "123'\n",
+        'src/db.ts': cortado("const pass~word = 'sec~ret123'\n"),
+        'src/after.ts': cortado("/* a note */\nconst pass~word = 'sec~ret123'\n"),
+        'src/glob.ts': cortado("const g = 'src/**' + '/*.ts'\nconst pass~word = 'sec~ret123'\n"),
         // The value: a real shape, a passphrase, a long number, a vendor token.
-        'test/a.test.ts': "const apiKey = '7f3c9a1b5e2d8046" + "c4a7b9e1f2306d58'\n",
-        'test/b.test.ts': "const password = 'porta-do-" + "farol-azul'\n",
-        'test/c.test.ts': "const token = 'token" + "98765432101'\n",
-        'test/d.test.ts': "const secret = 'S3cr3t" + "T0ken'\n",
-        'readme.md': `token: '${TOKEN}'\n`,
+        'test/a.test.ts': cortado("const api~Key = '7f3c9a1b~5e2d8046~c4a7b9e1~f2306d58'\n"),
+        'test/b.test.ts': cortado("const pass~word = 'porta-do-~farol-azul'\n"),
+        'test/c.test.ts': cortado("const tok~en = 'tok~en98765432101'\n"),
+        'test/d.test.ts': cortado("const sec~ret = 'S3cr~3tT0ken'\n"),
+        'readme.md': cortado(`tok~en: '${TOKEN}'\n`),
         // A character nobody sees inside the value is no stand-in of anything.
-        'docs/x.md': `token: 'sec${cp(0x200b)}ret` + "123'\n",
+        'docs/x.md': cortado(`tok~en: 'sec${cp(0x200b)}ret123'\n`),
       }
       const r = await comArquivos(casos, { json: true })
       assert.deepEqual(
