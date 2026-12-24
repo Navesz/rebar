@@ -1771,6 +1771,9 @@ function escapesYaml(t, out) {
     }
     if (fluxo === 0) podeIniciar = true
     i += recuo
+    // The next line break, kept so that a line of 50,000 quotes is not searched
+    // back to its start for each of them.
+    let quebraSeguinte = fimDaLinha
     // The column of the node a block scalar header belongs to: the key before
     // `:`, the dash of `- |`, or one less than the line indent for a bare `|`.
     let colunaDoToken = recuo
@@ -1801,8 +1804,11 @@ function escapesYaml(t, out) {
         podeIniciar = false
         aposAspas = true
         // A quoted scalar may close on a later line; columns count from there.
-        const quebra = t.lastIndexOf('\n', i - 1)
-        if (quebra >= inicioDaLinha) inicioDaLinha = quebra + 1
+        if (quebraSeguinte < Math.min(i, n)) {
+          inicioDaLinha = t.lastIndexOf('\n', i - 1) + 1
+          quebraSeguinte = t.indexOf('\n', i)
+          if (quebraSeguinte === -1) quebraSeguinte = n
+        }
         continue
       }
       const colaNaAspa = aposAspas && fluxo > 0

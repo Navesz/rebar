@@ -1,0 +1,20 @@
+{
+  "rule": "hardcoded-secret",
+  "why": "Measured on simonw/llm at 57cacca: tests/test_openai_key_leaks.py plants two sentinels, an `sk-` followed by the words stored, openai, key, must, not and leak, and asserts they never reach the output. The `sk-` pattern takes any 20 characters with hyphens in them, so the test that proves a key does not leak was reported as a leaked key. The pass side is that sentinel. The fail side is a key of a shape that has no capital letter and no long run of characters either, a prefix and a UUID, the way Langfuse writes its secret keys: its digits are what separates it from words, and whoever asks for capitals and digits together, or for a long run, releases every key of that vendor.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": "tests/test_leaks.py",
+        "base64": "U1RPUkVEID0gInNrLXN0b3JlZC1vcGVuYWkta2V5LW11c3Qtbm90LWxlYWsiCg=="
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": "tests/test_leaks.py",
+        "base64": "U1RPUkVEID0gInNrLWxmLTNmOWExYzJlLTdiNGQtNGU4YS05YzFmLTVkMmI4ZTZhMGY0NyIK"
+      }
+    ]
+  }
+}

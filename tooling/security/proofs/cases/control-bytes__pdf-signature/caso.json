@@ -1,0 +1,28 @@
+{
+  "rule": "control-bytes",
+  "why": "Measured on sindresorhus/ky at 1feef4d: media/logo.ai is an Illustrator file, which is a PDF with 8000 bytes of XML metadata in front, so neither the NUL test nor the garbage test saw a binary, and one drawing cost three rules: 16,474 control characters, 10 hidden code points and a host in two alphabets. A blob that opens with the PDF or PostScript signature is binary now. The two sides hold the SAME bytes and only the name changes: a drawing on the pass side, an agent instruction file on the fail side, because a payload must not leave the scan by writing a PDF header at the top of a file an agent obeys. Whoever drops the signature turns the pass side red; whoever tests it before asking what the file is turns the fail side green.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": "media/logo.ai",
+        "base64": "JVBERi0xLjYKPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyI+PGRjOnRpdGxlPmxvZ288L2RjOnRpdGxlPjwveDp4bXBtZXRhPgpzdHJlYW0KGxEXCAplbmRzdHJlYW0K"
+      },
+      {
+        "caminho": "README.md",
+        "texto": "# logo\n"
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": "AGENTS.md",
+        "base64": "JVBERi0xLjYKPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyI+PGRjOnRpdGxlPmxvZ288L2RjOnRpdGxlPjwveDp4bXBtZXRhPgpzdHJlYW0KGxEXCAplbmRzdHJlYW0K"
+      },
+      {
+        "caminho": "README.md",
+        "texto": "# logo\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "rule": "formatter",
+  "why": "Measured on 2026-12-24 on `sindresorhus/ky` at 1feef4d: `xo` is the first thing its `test` script runs, a file with the wrong indent fails there, and the rule said \"no prettier, biome or dprint\". xo judges layout with nothing to configure, by the stylistic rules it ships. The fail side is the same command with `--fix`, which rewrites the file and comes back green: the xo spelling of `prettier --write`. Whoever accepts the name with no look at the mode turns the fail side green."
+}

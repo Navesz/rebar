@@ -219,10 +219,10 @@ const soTexto = (ps) => ps.map((p) => p.texto)
  */
 function regrasNoTexto(fonte, rel) {
   const linhas = fonte.split('\n')
-  const inicioArray = linhas.findIndex((l) => /^export const REGRAS = \[$/.test(l))
+  const inicioArray = linhas.findIndex((l) => /^export const REGRAS\w* = \[$/.test(l))
   exigir(
     inicioArray >= 0,
-    `${rel}: could not find "export const REGRAS = [" — the generator's touch on the source of truth is gone`,
+    `${rel}: could not find "export const REGRAS… = [" — the generator's touch on the source of truth is gone`,
   )
 
   const achadas = []
@@ -264,7 +264,7 @@ function regrasNoTexto(fonte, rel) {
     })
     i = fim
   }
-  return achadas
+  return achadas.map((r) => ({ ...r, arquivo: rel }))
 }
 
 // ──────────────────────────────────── pattern table → what the rule looks for
@@ -798,6 +798,7 @@ async function montar() {
     {
       modulo: 'rebar-check',
       rel: relCheck,
+      fontes: [relCheck],
       REGRAS,
       exporta: MODULO_CHECK,
       provas: 'tooling/rebar-check/proofs/cases',
@@ -805,6 +806,9 @@ async function montar() {
     {
       modulo: 'rebar-security',
       rel: 'tooling/security/index.mjs',
+      // Two files, one list: the ruler spreads the second into its own, and the check
+      // below compares both texts, in this order, with the array it exports.
+      fontes: ['tooling/security/index.mjs', 'tooling/security/regras-do-indice.mjs'],
       REGRAS: REGRAS_SEGURANCA,
       exporta: MODULO_SEGURANCA,
       provas: 'tooling/security/proofs/cases',
@@ -814,15 +818,13 @@ async function montar() {
   const regras = []
   const provasPorModulo = []
   for (const m of MODULOS) {
-    const fonte = ler(m.rel)
-
     // THE CHECK THAT MAKES DRIFT LOUD, now per module. The text and the imported
     // array have to agree on the whole list, id by id, in the same order. If
     // prettier changes the indentation or someone writes a rule in a new shape,
     // the parser matches one fewer — and without this comparison the rule would
     // vanish from the artifact in SILENCE, which is the defect this module
     // exists not to commit.
-    const noTexto = regrasNoTexto(fonte, m.rel)
+    const noTexto = m.fontes.flatMap((rel) => regrasNoTexto(ler(rel), rel))
     const idsTexto = noTexto.map((r) => r.id).join(',')
     const idsModulo = m.REGRAS.map((r) => r.id).join(',')
     exigir(
@@ -888,7 +890,7 @@ async function montar() {
         // the difference between "does not land on main" and "gets noted".
         classe: regra.classe,
         nivel: regra.nivel,
-        fonte: { arquivo: m.rel, linha: t.linha },
+        fonte: { arquivo: t.arquivo, linha: t.linha },
         porque: t.porque,
         // WHAT THE RULE LITERALLY LOOKS FOR. Absent, the model asks "csrf",
         // hears that nothing in the artifact decides it, writes the exemption
@@ -928,6 +930,11 @@ async function montar() {
         arquivo: 'tooling/security/index.mjs',
         sha256: sha256(ler('tooling/security/index.mjs')),
         daqui: 'the security rules and the why of each one',
+      },
+      {
+        arquivo: 'tooling/security/regras-do-indice.mjs',
+        sha256: sha256(ler('tooling/security/regras-do-indice.mjs')),
+        daqui: 'the prompt-injection rules and the why of each one',
       },
       ...(pulou('gate')
         ? []

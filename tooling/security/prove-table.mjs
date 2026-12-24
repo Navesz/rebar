@@ -33,10 +33,9 @@
 //   the six text tables   (the agent binaries and flags, the terminal escapes,
 //                         the MCP server markers) are patterns run over tracked
 //                         text, so they are held against the raw text of
-//                         index.mjs, texto-seguro.mjs, every file in
-//                         ./injection/, the prove-*.mjs beside this file,
-//                         tooling/security/README.md, the three root READMEs,
-//                         and mcp/rules.generated.json read whole;
+//                         every .mjs and .md in this folder, ./injection/ and
+//                         ./web/, the three root READMEs, and
+//                         mcp/rules.generated.json read whole;
 //   the seven key tables  (the config keys and variable names agent-config-exec
 //                         matches, the runners and shell signs mcp-server-launch
 //                         matches, and the action names, triggers and event
@@ -161,24 +160,21 @@ const ESPERADAS = [
 
 /** [label, text] pairs the injection rules would read raw from rebar. */
 function alvosCrus() {
-  const injecao = readdirSync(join(AQUI, 'injection'))
-    .filter((f) => f.endsWith('.mjs'))
-    .sort()
-    .map((f) => [`tooling/security/injection/${f}`, ler(AQUI, 'injection', f)])
-  const provas = readdirSync(AQUI)
-    .filter((f) => /^prove-.*\.mjs$/.test(f))
-    .sort()
-    .map((f) => [`tooling/security/${f}`, ler(AQUI, f)])
+  // Whole folders, and not names: the sources of the thirteen rules moved out of index.mjs
+  // on 2026-12-24, and a list would have gone on reading the file they left.
+  const daPasta = (...pasta) =>
+    readdirSync(join(AQUI, ...pasta))
+      .filter((f) => /\.(?:mjs|mts|md)$/.test(f))
+      .sort()
+      .map((f) => [['tooling/security', ...pasta, f].join('/'), ler(AQUI, ...pasta, f)])
   const readmes = readdirSync(RAIZ)
     .filter((f) => /^README.*\.md$/.test(f))
     .sort()
     .map((f) => [f, ler(RAIZ, f)])
   return [
-    ['tooling/security/index.mjs', ler(AQUI, 'index.mjs')],
-    ['tooling/security/texto-seguro.mjs', ler(AQUI, 'texto-seguro.mjs')],
-    ...injecao,
-    ...provas,
-    ['tooling/security/README.md', ler(AQUI, 'README.md')],
+    ...daPasta(),
+    ...daPasta('injection'),
+    ...daPasta('web'),
     ...readmes,
     ['mcp/rules.generated.json', ler(RAIZ, 'mcp', 'rules.generated.json')],
   ]

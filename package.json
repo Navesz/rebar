@@ -1,6 +1,6 @@
 {
   "name": "rebar",
-  "version": "0.1.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,38 @@
     "rebar-new": "new/index.mjs",
     "rebar-security": "tooling/security/index.mjs"
   },
+  "exports": {
+    "./web": {
+      "types": "./tooling/security/web/index.d.mts",
+      "default": "./tooling/security/web/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "LICENSE",
+    "NOTICE",
+    ".prettierrc",
+    "new/index.mjs",
+    "new/identidade.mjs",
+    "new/gate/aplicar.mjs",
+    "new/gate/arquivos/",
+    "new/site/aplicar.mjs",
+    "new/site/og.mjs",
+    "new/site/blocks/",
+    "tooling/hooks/check-message.mjs",
+    "tooling/rebar-check/comentarios.mjs",
+    "tooling/rebar-check/index.mjs",
+    "tooling/report/*.mjs",
+    "tooling/secret/scan-secret.mjs",
+    "tooling/security/*.mjs",
+    "tooling/security/injection/*.json",
+    "tooling/security/injection/*.mjs",
+    "tooling/security/web/*.mjs",
+    "tooling/security/web/*.mts",
+    "!**/prove-*.mjs",
+    "!tooling/report/svg.mjs",
+    "!tooling/security/injection/gravar-moldes.mjs"
+  ],
   "scripts": {
     "verify": "node tooling/verify/verify.mjs",
     "prove": "node tooling/rebar-check/proofs/prove.mjs",

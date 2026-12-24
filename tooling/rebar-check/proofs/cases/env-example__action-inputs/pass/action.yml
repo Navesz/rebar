@@ -1,0 +1,11 @@
+name: bot
+inputs:
+  prompt:
+    description: what to do
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node src/main.mjs
+      env:
+        USER_PROMPT: ${{ inputs.prompt }}

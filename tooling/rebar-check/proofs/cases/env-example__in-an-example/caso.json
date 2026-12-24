@@ -1,0 +1,5 @@
+{
+  "rule": "env-example",
+  "pass": { "estado": "na" },
+  "why": "Measured on 2026-12-24 on unjs/ofetch: a library with no environment of its own, accused of the token that `examples/headers.mjs` reads to show how a header is sent. An example is read by somebody who has their own values, and nobody who installs or builds the library sets that one. Not applicable and not passed, because without the example nothing here reads the environment. The fail side is the same file in a folder that only starts like the word."
+}

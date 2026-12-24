@@ -32,6 +32,7 @@ import {
   comandosDoShell,
   invocacoesDeAgente,
 } from './bypass.mjs'
+import './reader.mjs' // the engines judge what a reader hands them, and this one reads git
 import {
   ACOES_DE_AGENTE,
   CAMPOS_DO_EVENTO,
@@ -156,8 +157,12 @@ function lockDoGhAw({ papeis, comentario = '' } = {}) {
   return `${linhas.join('\n')}\n`
 }
 
-const analisar = (arquivos, opcoes) =>
-  achadosDosWorkflows(new Map(Object.entries(arquivos)), TABELAS, opcoes)
+// An item's text is a finding with a place of its own; the proofs read the sentence the
+// rule prints, which is what it turns into when it is joined.
+const analisar = (arquivos, opcoes) => {
+  const r = achadosDosWorkflows(new Map(Object.entries(arquivos)), TABELAS, opcoes)
+  return { ...r, itens: r.itens.map((x) => ({ ...x, texto: String(x.texto) })) }
+}
 const umWorkflow = (w) => analisar({ '.github/workflows/w.yml': w })
 
 /** The verdicts of one workflow's items, in order. */
@@ -1251,6 +1256,10 @@ describe('review findings on c390523', () => {
 
   test('16: a here-document body is data unless a shell reads it', () => {
     const agentes = (texto) => invocacoesDeAgente(texto).map((x) => x.agente)
+    // Past forty levels of substitution the text is cut instead of read again, and what it
+    // starts is still seen, wherever in it the command is.
+    for (const niveis of [39, 40, 41, 500])
+      assert.equal(agentes(`${'$('.repeat(niveis)}${CL} -p x`).length > 0, true, `${niveis} levels`)
     assert.deepEqual(
       agentes(
         `cat > note.md <<'EOF'\nThanks! \`${CO} exec\` is not used here.\nEOF\ngh issue comment 1 --body-file note.md`,

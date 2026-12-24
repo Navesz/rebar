@@ -17,7 +17,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after, describe } from 'node:test'
@@ -214,6 +214,28 @@ describe('decodificarBlob', () => {
 // ═══════════════════════════════════════════════════════════════ the index
 
 describe('lerIndice', () => {
+  test('folders that link to each other past the limit are a failure, told once and kept', () => {
+    const n = 9
+    const dir = repositorio(
+      Array.from({ length: n * n }, (_, k) => [Math.floor(k / n), k % n]).map(([a, b]) =>
+        a === b
+          ? { caminho: `d${a}/f.md`, conteudo: 'x' }
+          : { caminho: `d${a}/l${b}`, conteudo: `../d${b}`, modo: '120000' },
+      ),
+    )
+    const falha = () => {
+      try {
+        return lerIndice(dir)
+      } catch (e) {
+        return e
+      }
+    }
+    const primeira = falha()
+    assert.match(primeira.message, /^links between folders show more than 100000 paths/)
+    // Thirteen rules ask, and only the first one pays for the answer.
+    assert.equal(falha(), primeira)
+  })
+
   test('encodings, NUL and binary decisions, per entry', () => {
     const u32 = Buffer.alloc(8)
     u32.writeUInt32LE(0x68, 0)
@@ -571,6 +593,45 @@ describe('lerIndice', () => {
     assert.deepEqual([doc.estado, doc.codificacao], ['ok', 'utf-8-invalido'])
   })
 
+  test('a PDF or PostScript signature is binary; the same bytes under a text or agent name are not', () => {
+    const conteudo = (assinatura) =>
+      `${assinatura}\n<x:xmpmeta>${'metadata '.repeat(20)}</x:xmpmeta>\n`
+    const pdf = conteudo('%PDF-1.6')
+    const dir = repositorio([
+      { caminho: 'media/logo.ai', conteudo: pdf },
+      { caminho: 'media/plot.ps', conteudo: conteudo('%!PS-Adobe-3.0') },
+      { caminho: 'media/late.ai', conteudo: `\n${pdf}` },
+      { caminho: 'notes.txt', conteudo: pdf },
+      { caminho: 'AGENTS.md', conteudo: pdf },
+    ])
+    const indice = lerIndice(dir)
+    const estados = Object.fromEntries(indice.entradas.map((e) => [e.caminho, e.estado]))
+    assert.deepEqual(estados, {
+      'AGENTS.md': 'ok',
+      'media/late.ai': 'ok',
+      'media/logo.ai': 'binario',
+      'media/plot.ps': 'binario',
+      'notes.txt': 'ok',
+    })
+  })
+
+  test('garbage past the first window makes a blob binary; a NUL past it does not', () => {
+    // Printable text for three windows, then bytes that are never UTF-8 and
+    // never 0x00: the shape of a container with readable metadata in front.
+    const texto = Buffer.from('<rdf:li>printable metadata</rdf:li>\n'.repeat(700))
+    const lixo = Buffer.alloc(24_000, Buffer.from([0x81, 0x11, 0xfe, 0x17, 0x9d, 0x05]))
+    const dir = repositorio([
+      { caminho: 'a.bin', conteudo: Buffer.concat([texto, lixo]) },
+      { caminho: 'a.md', conteudo: Buffer.concat([texto, lixo]) },
+      { caminho: 'b.bin', conteudo: Buffer.concat([texto, Buffer.from([0]), texto]) },
+    ])
+    const indice = lerIndice(dir)
+    assert.equal(entradaDe(indice, 'a.bin').estado, 'binario')
+    assert.equal(entradaDe(indice, 'a.md').estado, 'ok', 'a .md is text whatever it holds')
+    const b = entradaDe(indice, 'b.bin')
+    assert.deepEqual([b.estado, b.temNul], ['ok', true], 'git diffs it as text, so it is read')
+  })
+
   test('a blob over 8 MiB is cut at 8 MiB and backed off to a UTF-8 boundary', () => {
     // Byte 8 MiB - 1 is the first half of a two-byte character.
     const conteudo = Buffer.concat([
@@ -831,6 +892,54 @@ describe('lerAllowlist', () => {
     )
   })
 
+  test('the English keys say the same, and the same key in both languages is refused', () => {
+    const [sha256, chave] = ['b'.repeat(64), { arquivo: 'a.js', oid }]
+    const texto = [
+      linha({ rule: 'control-bytes', reason: 'read it', file: 'a.js', oid }),
+      linha({
+        rule: 'agent-config-exec',
+        reason: 'read it',
+        file: 'a.json',
+        pointer: '/a',
+        sha256,
+      }),
+      linha({
+        rule: 'mcp-server-launch',
+        reason: 'read it',
+        file: '.mcp.json',
+        server: 'x',
+        sha256,
+      }),
+      // One line may mix the two, since each key stands alone.
+      linha({ regra: 'hidden-unicode', reason: 'read it', arquivo: 'a.js', oid }),
+      linha({ rule: 'control-bytes', regra: 'hidden-unicode', reason: 'read it', ...chave }),
+      linha({ rule: 'nope', reason: 'read it', file: 'a.js', oid }),
+      linha({ rule: 'control-bytes', reason: 'read it', file: 'a.js' }),
+      linha({ rule: 'control-bytes', reason: MOTIVO_A_ESCREVER, file: 'a.js', oid }),
+    ].join('\n')
+    const lista = lerAllowlist(repositorio([{ caminho: NOME_DA_ALLOWLIST, conteudo: texto }]))
+    assert.deepEqual(
+      lista.entradas.map((e) => [e.linha, e.regra, e.forma.join('+')]),
+      [
+        [1, 'control-bytes', 'arquivo+oid'],
+        [2, 'agent-config-exec', 'arquivo+ponteiro+sha256'],
+        [3, 'mcp-server-launch', 'arquivo+servidor+sha256'],
+        [4, 'hidden-unicode', 'arquivo+oid'],
+      ],
+    )
+    assert.equal(lista.aceita('control-bytes', chave), true)
+    assert.equal(
+      lista.aceita('mcp-server-launch', { arquivo: '.mcp.json', servidor: 'x', sha256 }),
+      true,
+    )
+    // The message speaks the language of the line it is about.
+    const [dupla, regra, forma, motivo] = lista.erros.map((e) => e.mensagem)
+    assert.match(dupla, /^regra and rule are the same key, given twice$/)
+    assert.match(regra, /^rule must be one of /)
+    assert.match(forma, /\{file, oid\} \| \{commit\} \| \{file, pointer, sha256\}/)
+    assert.match(motivo, /^reason is the placeholder --suggest-allowlist prints/)
+  })
+
   test('the placeholder motivo --sugerir-allowlist prints is refused, spaced, cased or extended', () => {
     // A line pasted as printed would exempt a finding no person looked at. The
     // refusal is the malformed-line path, so every injection rule fails on it.
@@ -967,15 +1076,19 @@ describe('posicao, onde, resumir, impressao', () => {
 
 // ════════════════════════════════════════════════════════════ the sources
 
-describe('the sources of reader.mjs and formats.mjs', () => {
-  test('hold no raw control or invisible character, and import only what the mirrors carry', () => {
-    // The gate copies tooling/security whole into its mirrors; anything else
-    // imported dies there with ERR_MODULE_NOT_FOUND.
-    const permitidos =
-      /^(?:node:[a-z/_]+|\.\.\/texto-seguro\.mjs|\.\.\/\.\.\/rebar-check\/index\.mjs|\.\/formats\.mjs)$/
-    for (const nome of ['reader.mjs', 'formats.mjs', 'prove-reader.mjs', 'prove-formats.mjs']) {
-      const texto = readFileSync(new URL(`./${nome}`, import.meta.url), 'utf8')
-      const sujos = [...texto]
+describe('the sources of this folder', () => {
+  const ler = (nome) => readFileSync(new URL(`./${nome}`, import.meta.url), 'utf8')
+
+  test('hold no raw control or invisible character', () => {
+    for (const nome of [
+      'reader.mjs',
+      'leitura.mjs',
+      'bytes.mjs',
+      'formats.mjs',
+      'prove-reader.mjs',
+      'prove-formats.mjs',
+    ]) {
+      const sujos = [...ler(nome)]
         .map((ch) => ch.codePointAt(0))
         .filter(
           (n) =>
@@ -983,10 +1096,30 @@ describe('the sources of reader.mjs and formats.mjs', () => {
             (naFaixa(n, CONTROLES) || naFaixa(n, IGNORAVEIS) || naFaixa(n, ESCAPAR_TAMBEM)),
         )
       assert.deepEqual(sujos, [], `${nome} holds a raw code point from the escape tables`)
-      if (nome.startsWith('prove-')) continue
-      for (const m of texto.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) {
-        assert.match(m[1], permitidos, `${nome} imports ${m[1]}`)
-      }
+    }
+  })
+
+  test('import only what the mirrors carry, and nothing of Node but in the git reader', () => {
+    // The gate copies tooling/security and tooling/report whole into its mirrors; anything
+    // else imported dies there with ERR_MODULE_NOT_FOUND. And a browser loads every engine
+    // of this folder through ../web/, where a `node:` import does not resolve.
+    const permitidos =
+      /^(?:\.\/[\w-]+\.mjs|\.\.\/texto-seguro\.mjs|\.\.\/\.\.\/report\/achado\.mjs|\.\.\/\.\.\/rebar-check\/comentarios\.mjs)$/
+    const SO_DO_NODE = new Set(['reader.mjs', 'gravar-moldes.mjs'])
+    const modulos = readdirSync(new URL('./', import.meta.url)).filter(
+      (n) => n.endsWith('.mjs') && !n.startsWith('prove-'),
+    )
+    assert.ok(modulos.length > 20, modulos.join(', '))
+    for (const nome of modulos) {
+      const deFora = [
+        ...ler(nome).matchAll(/^(?:import|export|\}).*?from '([^']+)'|^import '([^']+)'/gm),
+      ]
+        .map((m) => m[1] ?? m[2])
+        .filter((de) => !permitidos.test(de))
+        .filter((de) => !(SO_DO_NODE.has(nome) && de.startsWith('node:')))
+      assert.deepEqual(deFora, [], `${nome} imports what it may not`)
+      if (SO_DO_NODE.has(nome)) continue
+      assert.doesNotMatch(ler(nome), /from '\.\/reader\.mjs'/, `${nome} brings git with it`)
     }
   })
 })

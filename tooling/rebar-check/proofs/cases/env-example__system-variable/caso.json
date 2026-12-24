@@ -1,0 +1,5 @@
+{
+  "rule": "env-example",
+  "pass": { "estado": "na" },
+  "why": "Found on 2026-12-24 by running `rebar new` from the package: the generated project was accused of `PATH` and of a variable called `S`. PATH comes with the machine. `S` was the first letter of `SystemRoot`, which Windows spells in mixed case: the pattern took the capitals it could and stopped. Both sides read PATH; the fail side reads SYSTEM_ROOT, whole and in capitals, which is a name somebody in this repository made up."
+}

@@ -18,10 +18,14 @@
 // Never writes anything. Reads the repository and exits.
 //
 // Usage:
-//   node index.mjs [path...]           scoreboard per repository
-//   node index.mjs --json [path]       output for CI
+//   node index.mjs [path...]           report per repository: what failed, then the verdict
+//   node index.mjs --all [path]        every rule and every place
+//   node index.mjs --json [path]       output for CI; --json=v2 has English names
+//   node index.mjs --format=sarif [d]  SARIF on stdout; --sarif-file=<f> beside the report
 //   node index.mjs --rule=<id> [dir]  one rule only (this is what the proofs use)
 //   node index.mjs --heuristics         heuristics also drop the exit code
+//   node index.mjs --list-rules        every rule, with its class and level
+//   node index.mjs --help | --version  neither one reads a repository
 //   node index.mjs novo <name> [dom]   dispatches to the GENERATOR, new/index.mjs
 //   node index.mjs --mcp               hands stdio to the MCP SERVER, mcp/src/
 //
@@ -51,20 +55,20 @@
 // the audited repository.
 
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, basename, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-// ───────────────────────────────────────────────────────────────── utilities
+import { FALHA, achado, lugarNoBruto, posicaoEm, relatar } from '../report/achado.mjs'
+import { COMUNS, ajudaDasOpcoes, lerArgumentos } from '../report/opcoes.mjs'
+import { emitir } from '../report/saida.mjs'
+import { semComentario, semComentarioNemImport, soComentario } from './comentarios.mjs'
 
-const cor = process.stdout.isTTY && !process.env.NO_COLOR
-const c = {
-  verde: (s) => (cor ? `\x1b[32m${s}\x1b[0m` : s),
-  vermelho: (s) => (cor ? `\x1b[31m${s}\x1b[0m` : s),
-  amarelo: (s) => (cor ? `\x1b[33m${s}\x1b[0m` : s),
-  fraco: (s) => (cor ? `\x1b[2m${s}\x1b[0m` : s),
-  forte: (s) => (cor ? `\x1b[1m${s}\x1b[0m` : s),
-}
+// The strippers live beside this file since a browser reads them too; see comentarios.mjs.
+export { semComentario, semComentarioNemImport, soComentario }
+
+// ───────────────────────────────────────────────────────────────── utilities
 
 /**
  * "Not applicable" is a THIRD state, and creating it was the most expensive fix
@@ -74,6 +78,16 @@ const c = {
  * Nothing does not conform; nothing does not apply. N/A leaves the DENOMINATOR.
  */
 const na = (motivo) => ({ na: motivo })
+
+/**
+ * THE GIT OF THE REPOSITORY IS NEVER THE ONE THAT RUNS. Windows looks for a program in the
+ * current folder before PATH, and git starts with the audited folder as its cwd: measured
+ * on 2026-12-24, a `git.exe` committed at the root of a repository ran when either ruler
+ * read it. The variable is the switch Windows has for that, and the search is made by THIS
+ * process, so it is set here and not in the `env` of a call. rebar-security imports this
+ * file, and every program the rulers start inherits it.
+ */
+process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
 /**
  * Runs git. Distinguishes the two things that used to be one:
@@ -207,10 +221,35 @@ const IGNORAR = /(^|\/)(node_modules|dist|build|\.next|out|coverage|vendor)\//
  *
  * The list is short on purpose, and each name is here because it is produced by
  * whoever RUNS the program (terminal, CI runner, toolchain) and not by whoever
- * configures it. Platform names (GITHUB_*, VERCEL_*) did not get in because
- * they appeared in none of the 11 — a list larger than the measurement is guesswork.
+ * configures it. Platform names stayed out while they appeared in none of the 11 — a
+ * list larger than the measurement is guesswork — and the ones that got in later say
+ * below where they were measured.
  */
-const ENV_DO_AMBIENTE = new Set(['CI', 'NO_COLOR', 'FORCE_COLOR', 'NODE_ENV'])
+const ENV_DO_AMBIENTE = new Set([
+  'CI',
+  'NO_COLOR',
+  'FORCE_COLOR',
+  'NODE_ENV',
+  // The operating system and the desktop. Measured on `anthropics/claude-code-action`,
+  // and `PATH` on every project `rebar new` writes.
+  'HOME',
+  'PATH',
+  'XDG_CONFIG_HOME',
+  // What a GitHub runner sets by itself: the names in GitHub's list of default variables,
+  // and not the prefix, because `GITHUB_ID`, `GITHUB_SECRET` and `GITHUB_TOKEN` are
+  // what a person fills in. The list above stayed without them while no repository
+  // measured had read one; on 2026-12-24 four of the 20 in tooling/corpus did.
+  ...(
+    'ACTION ACTION_PATH ACTION_REPOSITORY ACTIONS ACTOR ACTOR_ID API_URL BASE_REF ENV EVENT_NAME ' +
+    'EVENT_PATH GRAPHQL_URL HEAD_REF JOB OUTPUT PATH REF REF_NAME REF_PROTECTED REF_TYPE ' +
+    'REPOSITORY REPOSITORY_ID REPOSITORY_OWNER REPOSITORY_OWNER_ID RETENTION_DAYS RUN_ATTEMPT ' +
+    'RUN_ID RUN_NUMBER SERVER_URL SHA STEP_SUMMARY TRIGGERING_ACTOR WORKFLOW WORKFLOW_REF ' +
+    'WORKFLOW_SHA WORKSPACE'
+  )
+    .split(' ')
+    .map((nome) => `GITHUB_${nome}`),
+  ...'ARCH DEBUG ENVIRONMENT NAME OS TEMP TOOL_CACHE'.split(' ').map((nome) => `RUNNER_${nome}`),
+])
 
 /**
  * Constants the BUNDLER writes, not variables the environment gives — and only
@@ -638,8 +677,13 @@ function semFixtures(dir, todos) {
 function fontes(dir, arquivos) {
   const producao = []
   const teste = []
+  const doRebar = []
   for (const a of arquivos) {
     if (!ehCodigoAvaliavel(a)) continue
+    if (RE_SERVIDOR_DO_REBAR.test(a) && ehServidorDoRebar(dir, a)) {
+      doRebar.push(a)
+      continue
+    }
     try {
       if (statSync(join(dir, a)).size > 512 * 1024) continue
       ;(ehTeste(a) ? teste : producao).push([a, semCr(readFileSync(join(dir, a), 'utf8'))])
@@ -647,7 +691,33 @@ function fontes(dir, arquivos) {
       /* the file vanished between the ls-files and the read */
     }
   }
-  return { producao, teste }
+  return { producao, teste, doRebar }
+}
+
+/**
+ * THE FILE REBAR WRITES INTO A PROJECT, and only while it is the one rebar wrote.
+ *
+ * `rebar new` ships its MCP server as `.rebar/mcp.mjs`. Found on 2026-12-24 by running the
+ * generator from the package, end to end: the project it had just made failed rebar's own
+ * `phone` and `env-example`, over a sample number in that server and a variable it reads.
+ * Whoever generated the project can fix neither, and `mcp-integrity` fails them if they try.
+ *
+ * BY ITS BYTES and never by its path: the versions rebar ever wrote are in the table
+ * `mcp-integrity` judges with. One byte more and the file is somebody's code again.
+ */
+const RE_SERVIDOR_DO_REBAR = /(?:^|\/)\.rebar\/mcp\.mjs$/
+const TABELA_DO_SERVIDOR = new URL('../security/injection/modelos-mcp.json', import.meta.url)
+
+function ehServidorDoRebar(dir, rel) {
+  try {
+    const { versoes } = JSON.parse(readFileSync(TABELA_DO_SERVIDOR, 'utf8'))
+    // The table holds the bytes git stores. A checkout with CRLF is the same file.
+    const texto = semCr(readFileSync(join(dir, rel), 'utf8'))
+    const h = createHash('sha256').update(texto, 'utf8').digest('hex')
+    return versoes.some((v) => v.sha256 === h)
+  } catch {
+    return false
+  }
 }
 
 // ──────────────────────────── defense looked for where the defect was found
@@ -692,6 +762,12 @@ function manifestosNpm(dir, arquivos) {
 function manifestoIlegivel(r, sePresta = () => true) {
   const maus = r.manifestos.filter((m) => m.estado !== 'ok' && sePresta(m))
   if (!maus.length) return null
+  relatar(
+    r,
+    FALHA,
+    maus.map((m) => achado(m.rel, m.erro)),
+    { frase: ['package.json that cannot be read', 'package.json files that cannot be read'] },
+  )
   const lista = maus.slice(0, 3).map((m) => `${m.rel} (${m.erro})`)
   return `package.json unreadable, impossible to evaluate: ${lista.join('; ')}`
 }
@@ -705,6 +781,41 @@ function manifestoIlegivel(r, sePresta = () => true) {
  * step exists not to make.
  */
 const raizIlegivel = (r) => manifestoIlegivel(r, (m) => m.rel === 'package.json')
+
+/**
+ * Where a key is written in a tracked JSON file: `chaves` walks from the outside in,
+ * each one looked for after the last. A text search and not a parse, because only the
+ * report reads it: it says where to click, and no verdict depends on it.
+ */
+function lugarDaChave(r, rel, ...chaves) {
+  const texto = ler(r.dir, rel) ?? ''
+  let indice = 0
+  for (const chave of chaves) {
+    const re = new RegExp(
+      `${JSON.stringify(chave).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`,
+      'g',
+    )
+    re.lastIndex = indice
+    const m = re.exec(texto)
+    if (!m) return { caminho: rel }
+    indice = m.index
+  }
+  return { caminho: rel, ...posicaoEm(texto, indice) }
+}
+
+/** Where the scripts of the repository are written: the root manifest, else the first one. */
+const lugarDosScripts = (r) =>
+  lugarDaChave(
+    r,
+    (r.manifestos.find((m) => m.rel === 'package.json') ?? r.manifestos[0]).rel,
+    'scripts',
+  )
+
+/** A file the repository should have and does not. */
+const falta = (r, caminho) => relatar(r, FALHA, [achado({ caminho, falta: true }, 'missing')])
+
+/** Where a match judged without comments is in the file. See `lugarNoBruto`. */
+const noCodigo = (caminho, bruto, trecho) => lugarNoBruto(caminho, bruto, trecho, semComentario)
 
 /**
  * Union of dependencies + devDependencies of ALL manifests.
@@ -1120,32 +1231,38 @@ const EH_BOT =
 const ALLOWLIST_COAUTORES = '.rebar-coauthors'
 
 /**
- * The list of AI agents, used ONLY when the audited repository has no
- * allowlist. It is documented here as what it is: a lost race.
+ * A HOUSE RULE IS A RULE OF THE HOUSE THAT ADOPTED IT.
  *
- * The previous version had 9 names. The 2026-08-30 attack built a repository in
- * tmpdir and pushed six current agents through at once — Windsurf, ChatGPT,
- * Cody, Codeium, Amazon Q, Tabnine —, all with a trailer that
- * `git log --format=%(trailers:key=Co-authored-by)` recognized, and the rule
- * accused "1 of 9 commits" in a history where 8 commits had a co-authorship
- * trailer. This list has four times as many names and will age the same way;
- * that is why it is PLAN B, and not the policy.
+ * Until 2026-12-24 the two rules about WHO COMMITS judged every repository, with
+ * or without that file, and charged them for a policy nobody there had chosen.
+ * Measured on public repositories: `simonw/llm` failed over 13 of 50 commits with
+ * a `Co-Authored-By` its maintainer writes on purpose, and again because one
+ * contributor used two e-mails, with that person's name in the output;
+ * `anthropics/claude-code-action` failed over 19 of 50. Both ended in exit 1.
  *
- * An agent name that is also a person's name (Cody, Jules) gets in through the
- * domain, and not loose: accusing `Cody Silva <cody@empresa.com>` of being AI
- * would turn the lost list into a lost AND unfair list.
+ * So the file is the adoption, the same shape as `conteudo/` for
+ * `content-outside-code`: tracked, the rules judge; absent, they are not
+ * applicable, with this reason. rebar tracks it, and so does every project
+ * `rebar new` writes, so nothing got weaker where the policy exists.
+ *
+ * What went out with it is the ENUMERATION of agents, a regular expression of
+ * forty names kept as a plan B for repositories with no allowlist. It was
+ * documented as a lost race, and the only thing it still did was accuse
+ * strangers.
  */
-const AGENTES_ENUMERADOS =
-  /(claude|anthropic|cursor\.(com|sh)|cursoragent|copilot|codex|openai|chatgpt|devin|cognition|aider|gemini|google-labs-jules|jules@google|windsurf|codeium|sourcegraph|tabnine|amazon\s*q|amazonaws|codewhisperer|q-developer|replit|bolt\.new|v0\.dev|lovable|cline|roo-?code|kilo-?code|continue\.dev|sweep(ai|\.dev)|qodo|codium|coderabbit|greptile|ellipsis\.dev|korbit|bito\.ai|blackbox|phind|supermaven|augmentcode|zencoder|refact\.ai|sourcery|openhands|opendevin|all-hands|swe-agent|gpt-engineer|mentat|trae\.ai|marscode|comate)/i
+const naoAdotada = (r) =>
+  r.arquivos.includes(ALLOWLIST_COAUTORES)
+    ? null
+    : na(`not adopted here: no ${ALLOWLIST_COAUTORES} tracked`)
 
 /**
  * Automation that does NOT write code from a prompt: dependency bumper, image
  * formatter, release robot. It leaves the pot BEFORE classification, because
  * co-authorship by a maintenance robot is not co-authorship by AI.
  *
- * This exists because the list above ended in a loose `\[bot\]`, and that
- * wildcard asserted something false: that every GitHub App that signs a trailer
- * is an AI agent. Measured on 2026-08-30: `repo-d` was accused of "1 of 25
+ * This exists because the list of agents this file used to carry ended in a loose
+ * `\[bot\]`, and that wildcard asserted something false: that every GitHub App
+ * that signs a trailer is an AI agent. Measured on 2026-08-30: `repo-d` was accused of "1 of 25
  * commits with AI co-authorship" and the ONLY trailer in the whole history is
  * `dependabot[bot]`. On `openkartline` the wildcard inflated the accusation
  * from 2 to 6 — 4 of the 6 were dependabot and only 2 were Claude, so the
@@ -1154,8 +1271,8 @@ const AGENTES_ENUMERADOS =
  * It is the same judgment `EH_BOT` already makes one rule below, with the same
  * sentence: a bot commits, and committing does not make it an AI author. And it
  * is the opposite of what the wildcard did — enumerating who is NOT AI is safe
- * here because erring short lands in the N/A branch ("cannot be classified"),
- * and not in a silent pass.
+ * here because erring short leaves a robot outside the allowlist, which prints its
+ * name, and never a silent pass.
  */
 const AUTOMACAO_NAO_IA =
   /(dependabot|renovate|greenkeeper|snyk-bot|imgbot|allcontributors|pre-commit-ci|mergify|semantic-release|release-please|github-actions)/i
@@ -1186,6 +1303,14 @@ function lerAllowlistCoautores(r) {
     if (e) emails.add(e)
   }
   return { estado: 'ok', emails }
+}
+
+/** The failure of a rule whose list is tracked and cannot be read. */
+function listaIlegivel(r, lista) {
+  relatar(r, FALHA, [achado(ALLOWLIST_COAUTORES, lista.erro)], {
+    frase: `${ALLOWLIST_COAUTORES} cannot be read`,
+  })
+  return `${ALLOWLIST_COAUTORES} is tracked and I could not read it: ${lista.erro}`
 }
 
 /**
@@ -1220,7 +1345,7 @@ function coautoresDoHistorico(r) {
         if (valor) coautores.push({ valor, email: emailDeCoautor(valor) })
       }
     }
-    return { coautores, total: r.commits.length, porEnumeracaoDoTexto: null }
+    return { coautores, total: r.commits.length, lidoDoTexto: null }
   }
 
   for (const m of r.commits.join('\n').matchAll(/^co-authored-by:[ \t]*(.+)$/gim)) {
@@ -1230,7 +1355,7 @@ function coautoresDoHistorico(r) {
   return {
     coautores,
     total: r.commits.length,
-    porEnumeracaoDoTexto: log.ok ? 'git without %(trailers)' : log.erro || 'git log failed',
+    lidoDoTexto: log.ok ? 'git without %(trailers)' : log.erro || 'git log failed',
   }
 }
 
@@ -1251,6 +1376,34 @@ function coautoresDoHistorico(r) {
  * rule's proof describes, "the only contact with the compiler is the build".
  */
 const NOMES_TYPECHECK = ['typecheck', 'type-check', 'check-types', 'tipos', 'tsc']
+
+/**
+ * A script that packages or serves, by the first word of its name. A compiler in
+ * there is the one contact with the types this rule exists to refuse, and that did
+ * not change: the base proof is a `build` with `tsc` in it and nothing else. The
+ * Portuguese names are script names of the audited repositories, not prose.
+ */
+const SCRIPT_QUE_EMPACOTA =
+  /^(?:pre|post)?(?:build|bundle|compile|pack|prepack|prepare|prepublish(?:only)?|publish|release|dev|start|serve|watch|construir|compilar|empacotar|publicar)(?:$|[:._-])/i
+
+/**
+ * Whether a shell text runs the compiler as a check: the CLI in one of its three
+ * names, and not a mode that never ends or never checks.
+ *
+ * Measured on 2026-12-24 on `sindresorhus/ky`, a TypeScript library accused of
+ * having no typecheck: its `test` script is
+ * `xo && npm run build && tsc --project tsconfig.test.json && ava`, and its CI runs
+ * it on every push. The practice was there under another name, which is the same
+ * mistake as `tipos` above, one level up: the vocabulary of the SCRIPT NAME
+ * instead of what the script does.
+ */
+const confereTipos = (texto) =>
+  partirComandos(texto).some(
+    (cmd) =>
+      ['tsc', 'vue-tsc', 'tsgo'].some((cli) => invocaCli(cmd, cli)) &&
+      !temFlag(cmd, '--watch', '-w', '--init', '--version', '-v', '--help', '--showConfig') &&
+      !temFlag(cmd, '--noCheck'),
+  )
 
 // ───────────────────────────── a writer is not a checker (the `formatter` rule)
 //
@@ -1280,6 +1433,23 @@ const NOMES_TYPECHECK = ['typecheck', 'type-check', 'check-types', 'tipos', 'tsc
 const FERRAMENTAS_DE_FORMATO = ['prettier', '@biomejs/biome', 'dprint']
 
 /**
+ * Linters whose own rule set judges LAYOUT with nothing to configure: xo, and the
+ * standard family. `xo` and `standard` with no flag come back non-zero over a
+ * wrong indent or a stray semicolon; `--fix` rewrites.
+ *
+ * Measured on 2026-12-24: `sindresorhus/ky` runs `xo` first thing in its `test`
+ * script and was told "no prettier, biome or dprint".
+ *
+ * The name has to be the PROGRAM of the command, unlike the other families:
+ * "standard" is an ordinary word, and `eslint --config standard .` or
+ * `commitlint --extends standard` run something else.
+ */
+const LINTERS_COM_LAYOUT = ['xo', 'standard', 'semistandard', 'ts-standard', 'standardx']
+const RE_LINTER_COM_LAYOUT = new RegExp(
+  `^\\s*(?:[A-Za-z_]+=\\S+\\s+)*(?:(?:npx|bunx|pnpx|npm\\s+exec|(?:pnpm|yarn)(?:\\s+exec|\\s+dlx)?)\\s+(?:--?\\S*\\s+)*)?(?:\\S*/)?(?:${LINTERS_COM_LAYOUT.join('|')})(?=\\s|$)`,
+)
+
+/**
  * Plugins that make `eslint` itself judge FORMATTING, and not only defects.
  *
  * Plain eslint says nothing about layout, and `eslint-config-next` — which the
@@ -1296,8 +1466,23 @@ const PREFIXOS_ESTILO_ESLINT = [
   'eslint-plugin-format',
 ]
 
-const temEstiloNoEslint = (d) =>
-  Object.keys(d).some((n) => PREFIXOS_ESTILO_ESLINT.some((p) => n.startsWith(p)))
+/**
+ * The layout rules eslint had in its core before `@stylistic`, and still runs. A config
+ * that sets `indent` judges the shape of every file with no plugin declared.
+ *
+ * Measured on 2026-12-24: `expressjs/cors` sets `indent`, `quotes` and
+ * `space-in-parens` in its `.eslintrc.yml`, runs eslint in CI, and was told it has no
+ * formatter. `indent` alone decides, because it is the one that cannot be about anything
+ * else, and a config that turns it OFF says the opposite.
+ */
+const RE_CONFIG_DO_ESLINT = /(?:^|\/)(?:\.eslintrc(?:\.[a-z]+)?|eslint\.config\.[cm]?[jt]s)$/
+const RE_INDENT_LIGADO = /^\s*["']?indent["']?\s*:\s*(?!\[?\s*["']?(?:off|0)\b)\S/m
+
+const temEstiloNoEslint = (r, d) =>
+  Object.keys(d).some((n) => PREFIXOS_ESTILO_ESLINT.some((p) => n.startsWith(p))) ||
+  r.arquivos.some(
+    (a) => RE_CONFIG_DO_ESLINT.test(a) && RE_INDENT_LIGADO.test(semComentario(ler(r.dir, a) ?? '')),
+  )
 
 /**
  * One shell line broken into the commands it actually runs.
@@ -1341,16 +1526,21 @@ const temSubcomando = (comando, ...nomes) =>
  *              UNTIL a writing flag appears, and then they stop gating. `lint`
  *              is deliberately out: it judges defects, not layout.
  *   dprint     `check` checks, `fmt` rewrites.
- *   eslint     only counts with one of the plugins above declared, and only
+ *   eslint     only counts when its config judges layout, see above, and only
  *              without `--fix` — with it, the layout is silently rewritten and
  *              the command comes back green.
+ *   xo         and the standard family check unless `--fix` appears.
+ *   ruff       `format` rewrites, and checks with `--check` or `--diff`; `black`
+ *              the same. They are here because a repository with a package.json
+ *              and Python in it is one repository, and rebar's own v0.1.0 notes
+ *              listed `ruff format --check` as a false positive still open.
  *
  * A false negative here (a legitimate check this does not recognize) costs an
  * accusation on someone who is doing it right, which is the expensive error.
  * A false positive costs an accusation not made. That is why the acceptance
  * side is wide and the writing modes are named one by one.
  */
-function confereFormato(texto, dependencias) {
+function confereFormato(texto, estiloNoEslint) {
   return partirComandos(texto).some((cmd) => {
     if (invocaCli(cmd, 'prettier')) {
       if (temFlag(cmd, '--write', '-w')) return false
@@ -1362,10 +1552,12 @@ function confereFormato(texto, dependencias) {
     }
     if (invocaCli(cmd, 'dprint')) return temSubcomando(cmd, 'check')
     if (invocaRustfmt(cmd)) return temFlag(cmd, '--check')
+    if (invocaPython(cmd)) return temFlag(cmd, '--check', '--diff')
     if (invocaCli(cmd, 'eslint')) {
       if (temFlag(cmd, '--fix')) return false
-      return temEstiloNoEslint(dependencias)
+      return estiloNoEslint
     }
+    if (RE_LINTER_COM_LAYOUT.test(cmd)) return !temFlag(cmd, '--fix')
     return false
   })
 }
@@ -1388,10 +1580,18 @@ function confereFormato(texto, dependencias) {
  */
 const invocaRustfmt = (cmd) => /(^|[\s"'/\\])(cargo\s+fmt|rustfmt)([\s"']|$)/.test(cmd)
 
+/** The Python pair: `ruff format` (never `ruff check`, which is a linter) and `black`. */
+const invocaPython = (cmd) =>
+  (invocaCli(cmd, 'ruff') && temSubcomando(cmd, 'format')) || invocaCli(cmd, 'black')
+
 /** Whether a command calls a dedicated formatter at all, checking or not. */
 const invocaFormatador = (texto) =>
   partirComandos(texto).some(
-    (cmd) => ['prettier', 'biome', 'dprint'].some((n) => invocaCli(cmd, n)) || invocaRustfmt(cmd),
+    (cmd) =>
+      ['prettier', 'biome', 'dprint'].some((n) => invocaCli(cmd, n)) ||
+      invocaRustfmt(cmd) ||
+      invocaPython(cmd) ||
+      RE_LINTER_COM_LAYOUT.test(cmd),
   )
 
 /**
@@ -1514,6 +1714,17 @@ function exemplosDeEnv(dir, arquivos) {
   return saida
 }
 
+/** The first line of code that reads a variable. */
+function lugarDaVariavel(r, nome) {
+  for (const [a, bruto] of r.fontes) {
+    const m = new RegExp(`(?:process|import\\.meta)\\.env\\.${nome}(?![A-Za-z0-9_])`).exec(
+      semComentario(bruto),
+    )
+    if (m) return noCodigo(a, bruto, m[0])
+  }
+  return null
+}
+
 const documentaEm = (exemplo, nome) => new RegExp(`^${nome}\\s*=`, 'm').test(exemplo.texto)
 
 /**
@@ -1605,6 +1816,15 @@ function escritasDeEnv(r, nomes) {
   // `r.fontes` is production only — `fontes()` already sent the tests to
   // `fontesTeste`, and they stay out here for the reason in the header.
   for (const [, texto] of r.fontes) if (varrer(texto)) return achadas
+  // AN ACTION HANDS ITS CODE THE ENVIRONMENT. `action.yml` maps each input to the name
+  // the code reads, so nobody fills those in. Measured on 2026-12-24 on
+  // `anthropics/claude-code-action`: 101 accused names, most of them mapped there. Only
+  // `action.yml` and never a workflow: a workflow that sets DATABASE_URL for its tests
+  // says nothing about who sets it on a laptop.
+  for (const rel of r.arquivos.filter((a) => /(?:^|\/)action\.ya?ml$/.test(a)))
+    for (const [, nome] of (ler(r.dir, rel) ?? '').matchAll(/^\s+([A-Z][A-Z0-9_]*):(?:\s|$)/gm))
+      if (pendentes.has(nome)) achadas.add(nome)
+  if (achadas.size === pendentes.size) return achadas
   for (const rel of r.arquivos) {
     if (!EXT_ESCRITA_DE_ENV.test(rel) || IGNORAR.test(rel) || CODIGO.test(rel)) continue
     if (ehTeste(rel)) continue
@@ -1650,7 +1870,12 @@ function escritasDeEnv(r, nomes) {
 // Everything else stays accused, and rebar itself is the case the rule must keep
 // catching: `tooling/hooks/pre-commit` has a shebang, `core.hooksPath` points at
 // that COMMITTED directory, and git runs it directly.
-const RE_HOOK_HUSKY = /^\.husky\/[^/]+$/
+//
+// NESTED TOO. `cd .. && husky web/.husky` in the `prepare` of a package one folder
+// down is the form the husky docs give for a repository whose package.json is not at
+// the root, and it does the same thing to `web/.husky/_`. The v0.1.0 notes listed it
+// as a false positive still open: the path was anchored at the root.
+const RE_HOOK_HUSKY = /(?:^|\/)\.husky\/[^/]+$/
 
 const PORQUE_HUSKY =
   '.husky/_/h sources them with `sh -e`, so git never executes the committed file'
@@ -1671,6 +1896,52 @@ function huskyV9(r) {
   const m = /(\d+)\s*\./.exec(faixa) || /(\d+)\s*$/.exec(faixa)
   if (!m) return null
   return Number(m[1]) >= 9 ? m[1] : null
+}
+
+// ────────── a hook that is COPIED into .git/hooks carries the bit it gets there
+//
+// MEASURED ON 2026-12-24, on `anthropics/claude-code-action`: the rule asked for
+// `git update-index --chmod=+x base-action/scripts/pre-push scripts/pre-commit`.
+// Next to each of the two there is an `install-hooks.sh` with
+//
+//     cp scripts/pre-commit .git/hooks/pre-commit
+//     chmod +x .git/hooks/pre-commit
+//
+// Git runs the COPY, and the installer gives the copy its bit. The mode of the
+// tracked file decides nothing, the same as in husky 9.
+//
+// BOTH HALVES, AND IN THE SAME FILE. A `cp` alone keeps 100644, so on Linux the
+// copy is as mute as the original and the accusation stands; a symlink into
+// .git/hooks runs the tracked file itself, so it stands there too.
+const RE_INSTALADOR =
+  /\.(?:sh|bash|zsh|[cm]?[jt]s|py|rb)$|(?:^|\/)(?:Makefile|[Jj]ustfile|package\.json|[^./]+)$/
+const RE_COPIA = /\b(?:cp|install|copyFile(?:Sync)?|cpSync|shutil\.copy\w*)\b/
+const RE_DA_BIT =
+  /\bchmod\s+(?:[augo]*\+[rwx]*x|0?[0-7]*[1357][0-7]{0,2})\b|\bchmod(?:Sync)?\s*\(.*0o?7|\binstall\s.*-m\s*0?7/
+
+/** The tracked file that copies this hook into .git/hooks and makes it executable. */
+function instaladorDoHook(r, hook) {
+  for (const rel of r.arquivos) {
+    if (rel === hook || !RE_INSTALADOR.test(rel) || IGNORAR.test(rel)) continue
+    try {
+      if (statSync(join(r.dir, rel)).size > 128 * 1024) continue
+    } catch {
+      continue
+    }
+    const texto = ler(r.dir, rel)
+    if (texto === null || !/\.git[/\\]hooks|hooksPath|git-path\s+hooks/.test(texto)) continue
+    const linhas = texto.split('\n').map((l) => l.replace(/(^|\s)#.*$/, '$1'))
+    // The source as written, from the root or from the installer's own package:
+    // `scripts/pre-push` in base-action/scripts/install-hooks.sh.
+    const ehEste = (palavra) => {
+      const p = palavra.replace(/^(?:\.{1,2}\/)+/, '')
+      if (p.endsWith('/*')) return `/${pastaDe(hook)}`.endsWith(`/${p.slice(0, -1)}`)
+      return p.length > 0 && `/${hook}`.endsWith(`/${p}`)
+    }
+    const copia = linhas.some((l) => RE_COPIA.test(l) && l.split(/[\s"'(),;]+/).some(ehEste))
+    if (copia && linhas.some((l) => RE_DA_BIT.test(l))) return rel
+  }
+  return null
 }
 
 // ───────────────────────────────── what is, and what is NOT, a content literal
@@ -1723,233 +1994,6 @@ function huskyV9(r) {
 const RE_CONTEUDO_JSON = /^((?:.*\/)?)conteudo\/[^/]+\.json$/
 export const PRECO_BRL = /R\$\s?\d[\d.,]*/
 export const RE_JSX = /\.(tsx|jsx)$/i
-
-/**
- * Does a `/` open a regular expression, or divide? The last code character
- * before it decides — and for keywords the word decides, because `return /x/`
- * is a regex and `total / 2` is a division with `total` ending in a letter just
- * like `return`.
- */
-const ABRE_REGEX = /[(,=:[!&|?{};+\-*%~^<>]$/
-const PALAVRA_ANTES_DE_REGEX =
-  /\b(return|typeof|instanceof|in|of|case|do|else|yield|await|new|delete|void|throw)$/
-
-/**
- * Strips comments — and ONLY comments.
- *
- * It lives outside the content rule because six places depend on it for the
- * same reason, and the reason has been recorded in this file since the first
- * measurement: of the SEVEN occurrences the literal-color rule gave on prior-app,
- * FIVE were comments documenting the rule itself. A comment that trips the rule
- * it explains is the cheapest way to burn the tool — and it almost happened
- * again here: writing the client-a number out in full in the `telefone` note
- * made rebar accuse its own index.mjs, and writing `process` `.env.X` in the
- * `url-producao` note made `env-example` charge a `.env.example` for a variable
- * that does not exist.
- *
- * ── WHY IT IS NOT TWO REGEXES, which is what was here until 2026-09-06 ───────
- *
- *   t.replace(<block>, ' ').replace(<line>, '$1 ')
- *
- * where <block> matched from `/`+`*` to the next `*`+`/`, stopping at nothing,
- * and <line> matched from `//` to the end of the line as long as the preceding
- * character was not `:`. (Written that way, and not literally, because a
- * literal `*`+`/` in here would close this comment -- which is the same
- * blindness the text below describes, happening in this paragraph.)
- *
- * A regex does not know what a string is. A block opener INSIDE a string opened
- * a comment that only closed at the file's next block closer, and everything in
- * between was ERASED — with no line limit and leaving no trace. A `//` inside a
- * string ate the rest of the line.
- *
- * Erasing is the wrong outcome. The function exists to take out of the exam
- * what does not run; what it did was take out of the exam what does run, and
- * six rules judged the leftovers. One of them is the SECURITY rule:
- * `rejectUnauthorized: false` written after a string containing a block opener
- * left the audit in silence. A false negative shows up nowhere — it is the
- * worst thing a ruler does.
- *
- * ── THE PROPERTY THAT DECIDES THE DESIGN ─────────────────────────────────────
- *
- * ONLY THE COMMENT BRANCH ERASES. String, template and regular expression are
- * COPIED character by character; they exist here only so that the `//` and the
- * block opener inside them are not read as a comment. So getting string
- * detection wrong never erases code — at most it lets a comment through, which
- * is a false positive, and a false positive shows up in the face of whoever
- * runs it. The old way erred toward the other side.
- *
- * And a string ends at the line break, on purpose: an unclosed quote — or a
- * prose apostrophe, if this ever touches text — contaminates one line and never
- * the whole file. Same for the regular expression.
- *
- * The `:` before `//` is still protected, which is the usual `https://`; inside
- * a string it would already be protected now, but the body of the shell script
- * `ci-gates` assembles arrives here without quotes.
- */
-// Exported for `prove-strip.mjs`: six rules judge what this function returns,
-// and until 2026-09-06 nothing exercised it on its own.
-export function semComentario(t) {
-  return partirComentario(t).codigo
-}
-
-/**
- * The comments only, from the SAME machine.
- *
- * It exists because the `single-language` rule extracted comments with the same
- * naive `t.match(...)` pair that `semComentario` stopped being — written out here
- * rather than pasted, because a literal close-block inside this doc would end it.
- * Same reason as before: a regex does not know what a string is.
- * Measured in `new/gate/aplicar.mjs`: a block-opener inside a string literal
- * opened a bogus comment and dragged code into the text the rule was about to
- * judge.
- *
- * Two extractions of the same concept are two sources to diverge, and these did.
- * Now there is one.
- */
-export function soComentario(t) {
-  return partirComentario(t).comentarios
-}
-
-function partirComentario(t) {
-  let saida = ''
-  let notas = ''
-  let anterior = '' // last code character emitted, ignoring whitespace
-  let palavra = '' // and the last word, for `return /x/`
-  // One item per open template. `chaves` is the depth of `${...}` inside it: 0
-  // means we are in the body of the template, and not in the code.
-  const templates = []
-  let i = 0
-
-  const codigo = (c) => {
-    saida += c
-    if (!/\s/.test(c)) {
-      anterior = c
-      palavra = /[\w$]/.test(c) ? palavra + c : ''
-    }
-  }
-
-  while (i < t.length) {
-    const topo = templates[templates.length - 1]
-    const c = t[i]
-    const d = t[i + 1] ?? ''
-
-    // ── template body: only `\`, `${` and the backtick end it
-    if (topo && topo.chaves === 0) {
-      if (c === '\\') {
-        saida += t.slice(i, i + 2)
-        i += 2
-        continue
-      }
-      if (c === '`') {
-        templates.pop()
-        codigo(c)
-        i += 1
-        continue
-      }
-      if (c === '$' && d === '{') {
-        topo.chaves = 1
-        saida += '${'
-        i += 2
-        continue
-      }
-      saida += c
-      i += 1
-      continue
-    }
-
-    // ── line comment. The `:` before it is the `https://`.
-    if (c === '/' && d === '/' && anterior !== ':') {
-      const de = i
-      while (i < t.length && t[i] !== '\n') i += 1
-      notas += `${t.slice(de, i)}\n`
-      saida += ' '
-      continue
-    }
-
-    // ── block comment. The line breaks stay: without them the text shrinks and
-    //    every rule that counts lines starts pointing at the wrong one.
-    if (c === '/' && d === '*') {
-      const de = i
-      i += 2
-      while (i < t.length) {
-        if (t[i] === '*' && t[i + 1] === '/') {
-          i += 2
-          break
-        }
-        if (t[i] === '\n') saida += '\n'
-        i += 1
-      }
-      notas += `${t.slice(de, i)}\n`
-      saida += ' '
-      continue
-    }
-
-    // ── string. Copied whole; ends at the quote or at the line break.
-    if (c === '"' || c === "'") {
-      codigo(c)
-      i += 1
-      while (i < t.length) {
-        if (t[i] === '\\') {
-          saida += t.slice(i, i + 2)
-          i += 2
-          continue
-        }
-        if (t[i] === '\n') break
-        const fechou = t[i] === c
-        saida += t[i]
-        i += 1
-        if (fechou) break
-      }
-      continue
-    }
-
-    if (c === '`') {
-      templates.push({ chaves: 0 })
-      codigo(c)
-      i += 1
-      continue
-    }
-
-    // ── regular expression. Also copied, and also confined to one line.
-    if (
-      c === '/' &&
-      (anterior === '' || ABRE_REGEX.test(anterior) || PALAVRA_ANTES_DE_REGEX.test(palavra))
-    ) {
-      codigo(c)
-      i += 1
-      let classe = false
-      while (i < t.length) {
-        if (t[i] === '\\') {
-          saida += t.slice(i, i + 2)
-          i += 2
-          continue
-        }
-        if (t[i] === '\n') break
-        if (t[i] === '[') classe = true
-        else if (t[i] === ']') classe = false
-        const fechou = t[i] === '/' && !classe
-        saida += t[i]
-        i += 1
-        if (fechou) break
-      }
-      continue
-    }
-
-    // ── braces, which is what returns the template to its own body
-    if (topo && c === '{') topo.chaves += 1
-    if (topo && c === '}' && topo.chaves > 0) topo.chaves -= 1
-
-    codigo(c)
-    i += 1
-  }
-
-  return { codigo: saida, comentarios: notas }
-}
-
-/** No comments and no import lines: neither of the two is rendered. */
-export function semComentarioNemImport(t) {
-  return semComentario(t).replace(/^\s*import[^\n]*$/gm, ' ')
-}
 
 /**
  * ── THE DISCRIMINATOR: who OWNS the text node ────────────────────────────────
@@ -2358,7 +2402,16 @@ export const REGRAS = [
     // proof in silence, and repeating the literal up here would make the
     // proof's `replace` hit this comment instead of the title.
     titulo: 'has an .editorconfig',
-    checar: (r) => (existe(r.dir, '.editorconfig') ? null : 'absent'),
+    falha: 'no .editorconfig',
+    porque:
+      'Each editor picks its own indent and line ending, and diffs fill with changes nobody made.',
+    conserto:
+      'Add .editorconfig at the root, with charset, end_of_line, indent_style and indent_size.',
+    checar: (r) => {
+      if (existe(r.dir, '.editorconfig')) return null
+      falta(r, '.editorconfig')
+      return 'absent'
+    },
   },
 
   {
@@ -2366,6 +2419,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'automated dependency updates',
+    falha: 'nothing updates the dependencies',
+    porque: 'A dependency with a known hole stays until somebody remembers it.',
+    conserto: 'Add .github/dependabot.yml with the npm ecosystem, or a renovate.json.',
     checar: (r) => {
       // A read guard only: applicability is still the ROOT package.json,
       // because dependabot and renovate are repository configuration and not
@@ -2374,12 +2430,28 @@ export const REGRAS = [
       const ilegivel = raizIlegivel(r)
       if (ilegivel) return ilegivel
       if (!r.pkg) return na('not an npm project')
-      return existe(r.dir, '.github/dependabot.yml') ||
+      if (
+        existe(r.dir, '.github/dependabot.yml') ||
         existe(r.dir, '.github/dependabot.yaml') ||
         existe(r.dir, 'renovate.json') ||
         existe(r.dir, '.github/renovate.json')
-        ? null
-        : 'no dependabot and no renovate'
+      )
+        return null
+      // The line to open is where the dependencies are declared. A manifest that
+      // declares none has no such line, and what is left is the file to write.
+      const secao = ['dependencies', 'devDependencies'].filter(
+        (s) => Object.keys(r.pkg[s] ?? {}).length,
+      )
+      const quantas = secao.reduce((n, s) => n + Object.keys(r.pkg[s]).length, 0)
+      if (!quantas) falta(r, '.github/dependabot.yml')
+      else
+        relatar(r, FALHA, [
+          achado(
+            lugarDaChave(r, 'package.json', secao[0]),
+            `${quantas} declared here, and no dependabot or renovate file`,
+          ),
+        ])
+      return 'no dependabot and no renovate'
     },
   },
 
@@ -2388,7 +2460,14 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'has CI',
-    checar: (r) => (r.workflows.length ? null : 'no workflow in .github/workflows/'),
+    falha: 'no CI',
+    porque: 'A check that runs only on a laptop runs only when somebody remembers.',
+    conserto: 'Add a workflow in .github/workflows/ that runs the checks on every pull request.',
+    checar: (r) => {
+      if (r.workflows.length) return null
+      falta(r, '.github/workflows/')
+      return 'no workflow in .github/workflows/'
+    },
   },
 
   {
@@ -2396,6 +2475,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'the CI reaches the verification the repository has',
+    falha: ['script the CI never runs', 'scripts the CI never runs'],
+    porque: 'The check exists, and a change that breaks it still merges.',
+    conserto: 'Run it in a workflow step, or from a script the workflow already runs.',
     checar: (r) => {
       // Same read guard as the others: with a broken package.json,
       // `r.pkg?.scripts` became `{}`, `alvos` came out empty and the rule left
@@ -2436,6 +2518,11 @@ export const REGRAS = [
       const yml = r.workflows.map((w) => ler(r.dir, w) || '').join('\n')
       const efetivo = textoEfetivoDoCi(yml, scripts, r)
       const faltam = alvos.filter((g) => !new RegExp(`\\b${g}\\b`).test(efetivo))
+      relatar(
+        r,
+        FALHA,
+        faltam.map((g) => achado(lugarDaChave(r, 'package.json', 'scripts', g), g)),
+      )
       return faltam.length ? `the CI does not reach: ${faltam.join(', ')}` : null
     },
   },
@@ -2445,14 +2532,25 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N3',
     titulo: 'has tests',
-    checar: (r) => (r.arquivos.some(ehTeste) ? null : 'zero test files'),
+    falha: 'no test file',
+    porque: 'Nothing fails when the behavior changes.',
+    conserto:
+      'Test the one thing the project must not break, in a file a runner finds, such as x.test.ts.',
+    checar: (r) => {
+      if (r.arquivos.some(ehTeste)) return null
+      falta(r, 'tests/')
+      return 'zero test files'
+    },
   },
 
   {
     id: 'typecheck',
     classe: 'determinística',
     nivel: 'N0',
-    titulo: 'has a typecheck script',
+    titulo: 'something other than the build checks the types',
+    falha: 'only the build checks the types',
+    porque: 'A type error shows up on the way to production, not when it is written.',
+    conserto: 'Add a script "typecheck": "tsc --noEmit" and run it in the CI.',
     checar: (r) => {
       const ilegivel = manifestoIlegivel(r)
       if (ilegivel) return ilegivel
@@ -2472,9 +2570,18 @@ export const REGRAS = [
       if (typescript.every((a) => /\.d\.ts$/i.test(a)))
         return na('only declaration files (.d.ts), no TypeScript source to check')
       const nomes = nomesDeScripts(r)
-      return NOMES_TYPECHECK.some((n) => nomes.has(n))
-        ? null
-        : `no tracked package.json has script ${NOMES_TYPECHECK.join(', ')}`
+      if (NOMES_TYPECHECK.some((n) => nomes.has(n))) return null
+      // Under another name, or straight in the workflow. See `confereTipos`.
+      const outros = scriptsDeTodos(r).filter(([nome]) => !SCRIPT_QUE_EMPACOTA.test(nome))
+      if (outros.some(([, corpo]) => confereTipos(corpo))) return null
+      if (confereTipos(comandosEfetivosDoCi(r))) return null
+      relatar(r, FALHA, [
+        achado(
+          lugarDosScripts(r),
+          'no script here, and no CI step outside the build, runs tsc, vue-tsc or tsgo',
+        ),
+      ])
+      return `no script named ${NOMES_TYPECHECK.join(', ')}, and no other script or CI step outside the build runs tsc, vue-tsc or tsgo`
     },
   },
 
@@ -2485,6 +2592,10 @@ export const REGRAS = [
     // The title says CHECKED and not "has", because "has" was the defect. See
     // the section next to `NOMES_TYPECHECK` for the measurement that moved it.
     titulo: 'the formatting is checked, not only rewritten',
+    falha: 'nothing fails when a file is out of format',
+    porque: 'Every diff carries lines nobody meant to change.',
+    conserto:
+      'Run the form that checks, in a script or in the CI: prettier --check ., biome ci, dprint check.',
     checar: (r) => {
       const ilegivel = manifestoIlegivel(r)
       if (ilegivel) return ilegivel
@@ -2498,7 +2609,8 @@ export const REGRAS = [
       // only package.json would accuse that repository of what it is doing
       // right — the "defense looked for where the defect was found" family.
       const fontes = [...scripts.map(([, corpo]) => corpo), comandosEfetivosDoCi(r)]
-      if (fontes.some((t) => confereFormato(t, d))) return null
+      const estiloNoEslint = temEstiloNoEslint(r, d)
+      if (fontes.some((t) => confereFormato(t, estiloNoEslint))) return null
 
       // WRITE, THEN VERIFY: the formatter ran and, after it and in the same job,
       // a step fails on the dirty tree. It is the third shape of enforcing the
@@ -2510,10 +2622,33 @@ export const REGRAS = [
       // the point: the check is what the rule wants, the declaration is only
       // how it tells the two accusations apart. A repository that checks
       // through `npx` without declaring the package is already past, above.
-      if (!FERRAMENTAS_DE_FORMATO.some((f) => d[f]) && !temEstiloNoEslint(d))
-        return 'no prettier, biome or dprint'
-
       const escritores = scripts.filter(([, corpo]) => invocaFormatador(corpo)).map(([n]) => n)
+      const declaradas = [...FERRAMENTAS_DE_FORMATO, ...LINTERS_COM_LAYOUT]
+      if (!escritores.length && !declaradas.some((f) => d[f]) && !estiloNoEslint) {
+        const motivo = 'no prettier, biome, dprint, xo or standard'
+        relatar(r, FALHA, [achado(lugarDosScripts(r), motivo)])
+        return motivo
+      }
+      const doEscritor = (nome) =>
+        lugarDaChave(
+          r,
+          r.manifestos.find((m) => m.estado === 'ok' && m.valor.scripts?.[nome] !== undefined).rel,
+          'scripts',
+          nome,
+        )
+      relatar(
+        r,
+        FALHA,
+        escritores.length
+          ? [...new Set(escritores)].map((n) => achado(doEscritor(n), `"${n}" only rewrites`))
+          : [
+              achado(
+                lugarDosScripts(r),
+                'a formatter is declared, and no script or CI step runs it',
+              ),
+            ],
+      )
+
       return escritores.length
         ? `script ${escritores.slice(0, 3).join(', ')} only rewrites — nothing fails when a file is out of format (prettier --check, biome ci, dprint check)`
         : 'formatter declared and never invoked: no script and no CI step runs it'
@@ -2525,8 +2660,15 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N2',
     titulo: 'reads env and documents it in .env.example',
+    falha: ['environment variable nobody documented', 'environment variables nobody documented'],
+    porque: 'A new clone starts with a value missing, and the error does not say which one.',
+    conserto: 'List each name in .env.example, with an empty or a made-up value.',
     checar: (r) => {
-      if (!r.varsEnv.size) return na('does not read environment variables')
+      // The reason names the languages it read. `simonw/llm` is Python, reads two
+      // variables with `os.environ`, and was told it "does not read environment
+      // variables": a rule that looked nowhere cannot say there is nothing.
+      if (!r.varsEnv.size)
+        return na('no JavaScript or TypeScript here reads an environment variable')
       const lidas = [...r.varsEnv.keys()]
       const semDoc = r.envExemplos.length
         ? lidas.filter((v) => !documentadaPara(r, v, r.varsEnv.get(v)))
@@ -2540,6 +2682,11 @@ export const REGRAS = [
       const escritas = escritasDeEnv(r, semDoc)
       const faltando = semDoc.filter((v) => !escritas.has(v))
       if (!faltando.length) return null
+      relatar(
+        r,
+        FALHA,
+        faltando.map((v) => achado(lugarDaVariavel(r, v), v)),
+      )
       if (!r.envExemplos.length)
         return `reads ${faltando.length} environment variable(s) and has no .env.example`
       return `not documented: ${faltando.slice(0, 4).join(', ')}`
@@ -2551,7 +2698,14 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N7',
     titulo: 'has a LICENSE',
-    checar: (r) => (r.arquivos.some((a) => /^LICEN[CS]E/i.test(a)) ? null : 'absent'),
+    falha: 'no LICENSE',
+    porque: 'Without one, nobody else has permission to use the code.',
+    conserto: 'Add a LICENSE file at the root.',
+    checar: (r) => {
+      if (r.arquivos.some((a) => /^LICEN[CS]E/i.test(a))) return null
+      falta(r, 'LICENSE')
+      return 'absent'
+    },
   },
 
   {
@@ -2559,6 +2713,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N7',
     titulo: 'has a README',
+    falha: 'no README',
+    porque: 'It is the first thing anyone sees in the repository.',
+    conserto: 'Add README.md: what it does, how to run it, what it does not do.',
     // THIS RULE CATCHES ZERO TODAY, and that is written here on purpose.
     //
     // Measured on 31/08/2026 across the 12 repositories on this machine: ALL
@@ -2579,22 +2736,34 @@ export const REGRAS = [
     // `navesz.github.io` (25 lines) and `repo-v` (31), which are small
     // projects with a proportional README — and a wrong automatic rule costs
     // more than a missing rule.
-    checar: (r) =>
-      r.arquivos.some((a) => /^readme(\.[a-z]+)?$/i.test(a))
-        ? null
-        : 'absent — it is the first thing anyone sees in a public repository',
+    checar: (r) => {
+      if (r.arquivos.some((a) => /^readme(\.[a-z]+)?$/i.test(a))) return null
+      falta(r, 'README.md')
+      return 'absent — it is the first thing anyone sees in a public repository'
+    },
   },
 
   {
     id: 'notice',
-    classe: 'determinística',
+    // A HEURISTIC, and it was deterministic until 2026-12-24 with a proof that
+    // quoted section 4(d) of the license and stopped halfway: the section asks for
+    // a readable copy of the attribution notices IF the Work includes a NOTICE file.
+    // A repository that has none owes none. `simonw/llm` was failed over it. What is
+    // left is a suggestion, worth one line and never an exit code: a project that
+    // wants its attribution to travel with the copies writes the file.
+    classe: 'heurística',
     nivel: 'N7',
     titulo: 'Apache-2.0 accompanied by a NOTICE',
+    falha: 'Apache-2.0 with no NOTICE',
+    porque: 'The license allows it. With one, your attribution travels with every copy.',
+    conserto: 'Add a NOTICE file with the name of the project and the copyright line.',
     checar: (r) => {
       const lic = r.arquivos.find((a) => /^LICEN[CS]E/i.test(a))
       if (!lic) return na('no LICENSE — the `licenca` rule is the one that demands it')
       if (!/Apache License/i.test(ler(r.dir, lic) || '')) return na('the license is not Apache')
-      return r.arquivos.some((a) => /^NOTICE/i.test(a)) ? null : 'Apache license with no NOTICE'
+      if (r.arquivos.some((a) => /^NOTICE/i.test(a))) return null
+      falta(r, 'NOTICE')
+      return 'Apache license with no NOTICE: allowed, and with one the attribution travels with every copy'
     },
   },
 
@@ -2603,6 +2772,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'git hook committed with the execute bit',
+    falha: ['git hook without the execute bit', 'git hooks without the execute bit'],
+    porque: 'Git on Linux and macOS skips a hook it cannot execute.',
+    conserto: 'git update-index --chmod=+x <file>, and commit.',
     // AUDIT FINDING, 31/08: mode 100755 was guaranteed ONCE, at creation, and
     // nothing kept it. A `git update-index --chmod=-x` — or a file created on
     // Windows, where the bit does not exist — returns the hook to 100644, and
@@ -2626,7 +2798,20 @@ export const REGRAS = [
       const hooks = husky ? todos.filter((h) => !RE_HOOK_HUSKY.test(h)) : todos
       if (!hooks.length) return na(`hooks managed by husky ${husky} — ${PORQUE_HUSKY}`)
       const modos = modosDoIndice(r.dir)
-      const mudos = hooks.filter((h) => modos.get(h) !== '100755')
+      const semBit = hooks.filter((h) => modos.get(h) !== '100755')
+      const copiados = new Map(
+        semBit.map((h) => [h, instaladorDoHook(r, h)]).filter(([, instalador]) => instalador),
+      )
+      if (copiados.size === hooks.length)
+        return na(
+          `copied into .git/hooks by ${[...new Set(copiados.values())].join(', ')}, which sets the bit there`,
+        )
+      const mudos = semBit.filter((h) => !copiados.has(h))
+      relatar(
+        r,
+        FALHA,
+        mudos.map((h) => achado(h, `mode ${modos.get(h)} in the index`)),
+      )
       return mudos.length
         ? `no execute bit in the index, git ignores them on Linux: ${mudos.join(', ')}` +
             ` — fix with: git update-index --chmod=+x ${mudos.join(' ')}`
@@ -2639,6 +2824,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'the gate was not left with an install placeholder',
+    falha: ['install placeholder left behind', 'install placeholders left behind'],
+    porque: 'The generator found no git identity, so these files name nobody.',
+    conserto: 'Set git user.name and user.email, and replace the marker by hand.',
     // FINDING FROM USING THE GENERATOR FOR REAL, 02/09. The owner asked for a
     // real site, and generating one exposed this: the CONTENT placeholder is
     // inert and loud — the build fails while a `TROQUE-…` is left. The GATE
@@ -2664,6 +2852,15 @@ export const REGRAS = [
       const alvos = r.arquivos.filter((a) => ONDE.test(a))
       if (!alvos.length) return na('no gate identity file')
       const sujos = alvos.filter((a) => MARCA.test(ler(r.dir, a) || ''))
+      relatar(
+        r,
+        FALHA,
+        sujos.map((a) => {
+          const texto = ler(r.dir, a)
+          const m = MARCA.exec(texto)
+          return achado({ caminho: a, ...posicaoEm(texto, m.index) }, m[0])
+        }),
+      )
       return sujos.length
         ? `the generator found no identity and left a marker in ${sujos.join(', ')}` +
             ` — configure git and redo it, or fix it by hand`
@@ -2676,67 +2873,36 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'co-authorship only by humans from the allowlist',
+    falha: ['co-author outside .rebar-coauthors', 'co-authors outside .rebar-coauthors'],
+    porque: 'This repository chose to credit only the people on that list.',
+    conserto:
+      'Take the trailer out before the commit is published, or add the person to .rebar-coauthors.',
     checar: (r) => {
       if (!r.commits.length) return na('repository with no commit')
 
-      const { coautores: brutos, total, porEnumeracaoDoTexto } = coautoresDoHistorico(r)
+      const fora = naoAdotada(r)
+      if (fora) return fora
+
+      const { coautores: brutos, total, lidoDoTexto } = coautoresDoHistorico(r)
       // Maintenance automation leaves before any count, so that it appears
       // neither in the verdict nor in the printed NUMBER — see AUTOMACAO_NAO_IA.
       const coautores = brutos.filter((x) => !AUTOMACAO_NAO_IA.test(x.valor))
-
-      // Zero co-authorship trailers is the only verdict that does NOT depend on
-      // knowing who is AI and who is a person: there is no co-author at all,
-      // therefore no AI co-author. It holds with and without an allowlist, and
-      // it is the case of this repository's 11 commits. It leaves before
-      // everything else so the N/A branch below never swallows a repository
-      // that is genuinely clean.
       if (!coautores.length) return null
 
       const lista = lerAllowlistCoautores(r)
-      if (lista.estado === 'ilegivel')
-        return `${ALLOWLIST_COAUTORES} is tracked and I could not read it: ${lista.erro}`
+      if (lista.estado === 'ilegivel') return listaIlegivel(r, lista)
 
-      const fonte = porEnumeracaoDoTexto
-        ? ' (trailers read from the text: ' + porEnumeracaoDoTexto + ')'
-        : ''
-
-      if (lista.estado === 'ok') {
-        const forasteiros = coautores.filter((x) => !x.email || !lista.emails.has(x.email))
-        if (!forasteiros.length) return null
-        return (
-          `${forasteiros.length} of ${total} commits with a co-author outside ${ALLOWLIST_COAUTORES}: ` +
-          [...new Set(forasteiros.map((x) => x.valor))].slice(0, 3).join(' · ') +
-          fonte
-        )
-      }
-
-      // Without an allowlist only ENUMERATION is left, and enumeration is the
-      // form this fix exists to abandon: measured on 2026-08-30, the list of 9
-      // agents let Windsurf, ChatGPT, Cody, Codeium, Amazon Q and Tabnine
-      // through in one go. Here it survives for a narrow reason: rebar-check
-      // runs against a THIRD PARTY's repository, which does not have rebar's
-      // allowlist, and turning the rule off there would trade a leaky gate for
-      // no gate at all.
-      //
-      // What changes is what enumeration has the right to ASSERT. Found a known
-      // agent, it fails — enumeration proves presence. Found none, it does NOT
-      // pass: it becomes N/A saying there is a co-author that cannot be
-      // classified. Enumeration does not prove absence, and a "✓" there would
-      // be the checker asserting what it does not know. Same discipline as the
-      // `na()` at the top of this file: what cannot be decided leaves the
-      // denominator, with the reason printed.
-      const suspeitos = coautores.filter((x) => AGENTES_ENUMERADOS.test(x.valor))
-      if (suspeitos.length) {
-        return (
-          `${suspeitos.length} of ${total} commits with AI co-authorship, by ENUMERATION ` +
-          `(no ${ALLOWLIST_COAUTORES} tracked): ` +
-          [...new Set(suspeitos.map((x) => x.valor))].slice(0, 3).join(' · ') +
-          fonte
-        )
-      }
-      return na(
-        `${coautores.length} co-author(s) and no ${ALLOWLIST_COAUTORES} tracked — ` +
-          'only known agents can be enumerated, and enumeration does not prove absence',
+      const forasteiros = coautores.filter((x) => !x.email || !lista.emails.has(x.email))
+      if (!forasteiros.length) return null
+      relatar(
+        r,
+        FALHA,
+        forasteiros.map((x) => x.valor),
+      )
+      return (
+        `${forasteiros.length} of ${total} commits with a co-author outside ${ALLOWLIST_COAUTORES}: ` +
+        [...new Set(forasteiros.map((x) => x.valor))].slice(0, 3).join(' · ') +
+        (lidoDoTexto ? ` (trailers read from the text: ${lidoDoTexto})` : '')
       )
     },
   },
@@ -2746,8 +2912,14 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'consistent author identity',
+    falha: 'the author identity is not consistent',
+    porque: 'One person counts as two, or a personal e-mail enters the public history.',
+    conserto:
+      'Set user.name and user.email in this repository, and list every author in .rebar-coauthors.',
     checar: (r) => {
       if (!r.autores.length) return na('repository with no commit')
+      const fora = naoAdotada(r)
+      if (fora) return fora
       const humanos = r.autores.filter((a) => !EH_BOT.test(a))
       if (!humanos.length) return na('only bot commits')
       const ids = new Set(humanos)
@@ -2827,6 +2999,7 @@ export const REGRAS = [
           (p) => p.email && !/@users\.noreply\.github\.com$/.test(p.email),
         )
         const extra = pessoal.length ? ` (personal e-mail exposed: ${pessoal.length})` : ''
+        relatar(r, FALHA, partesDoTexto)
         return `${partesDoTexto.slice(0, 3).join('; ')}${extra}`
       }
 
@@ -2865,6 +3038,14 @@ export const REGRAS = [
         mesmaPessoa.push(p)
       }
       if (mesmaPessoa.length) {
+        relatar(
+          r,
+          FALHA,
+          mesmaPessoa.map(
+            (p) =>
+              `${p.id} and ${logins.get(logins.has(p.nome) ? p.nome : p.email.replace(/@.*$/, '')).id} are one person`,
+          ),
+        )
         return (
           `the GitHub login reappears in another identity: ` +
           `${mesmaPessoa
@@ -2877,38 +3058,27 @@ export const REGRAS = [
         )
       }
 
-      // 2 · NO COLLISION, BUT THE REPOSITORY ALREADY DECLARED WHO IS HUMAN. The
-      //     list is the SAME one the co-authorship rule uses, on purpose: the
-      //     question is the same — "who is human on this project?" — and two
-      //     lists diverge. Its header already says that whoever answers for the
-      //     commit is the owner of the e-mail.
+      // 2 · NO COLLISION: THE REPOSITORY DECLARED WHO IS HUMAN. The list is the
+      //     SAME one the co-authorship rule uses, on purpose: the question is the
+      //     same — "who is human on this project?" — and two lists diverge. Its
+      //     header already says that whoever answers for the commit is the owner of
+      //     the e-mail.
       const lista = lerAllowlistCoautores(r)
-      if (lista.estado === 'ok') {
-        const forasteiros = partes.filter((p) => !p.email || !lista.emails.has(p.email))
-        return forasteiros.length
-          ? `${forasteiros.length} author(s) outside ${ALLOWLIST_COAUTORES}: ` +
-              `${forasteiros
-                .slice(0, 3)
-                .map((p) => p.id)
-                .join(', ')} — ` +
-              `if they are people on the project, add the e-mail there`
-          : null
-      }
-
-      // 3 · NO COLLISION AND NO LIST. The ruler has no way of knowing whether
-      //     these are N people or one person with N identities, and inventing
-      //     an answer is what it used to do. `na` leaves the denominator with
-      //     the reason in plain sight: a declared non-measurement is worth more
-      //     than a guess, and the reason points at the fix.
-      const pessoal = partes.filter(
-        (p) => p.email && !/@users\.noreply\.github\.com$/.test(p.email),
+      if (lista.estado !== 'ok') return listaIlegivel(r, lista)
+      const forasteiros = partes.filter((p) => !p.email || !lista.emails.has(p.email))
+      relatar(
+        r,
+        FALHA,
+        forasteiros.map((p) => `${p.id} is not in ${ALLOWLIST_COAUTORES}`),
       )
-      const extra = pessoal.length ? `; ${pessoal.length} with a personal e-mail exposed` : ''
-      return na(
-        `${ids.size} identities with no name and no e-mail collision${extra} — ` +
-          `either they are ${ids.size} people, or one with ${ids.size} identities, and with no ` +
-          `${ALLOWLIST_COAUTORES} tracked there is no way to decide`,
-      )
+      return forasteiros.length
+        ? `${forasteiros.length} author(s) outside ${ALLOWLIST_COAUTORES}: ` +
+            `${forasteiros
+              .slice(0, 3)
+              .map((p) => p.id)
+              .join(', ')} — ` +
+            `if they are people on the project, add the e-mail there`
+        : null
     },
   },
 
@@ -2917,6 +3087,12 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'components/ui/ accompanied by components.json',
+    falha: [
+      'components/ui/ folder with no components.json',
+      'components/ui/ folders with no components.json',
+    ],
+    porque: 'The folder looks like shadcn, and the shadcn CLI cannot update it.',
+    conserto: 'Run npx shadcn init, or keep these components in another folder.',
     checar: (r) => {
       // The BASE of a UI folder is the directory that contains `components/`:
       // `apps/web/src/components/ui/botao.tsx` has base `apps/web/src/`. That
@@ -2929,6 +3105,11 @@ export const REGRAS = [
       if (!bases.size) return na('no components/ui/ folder')
       const defesas = new Set(r.componentsJson.map(pastaDe))
       const orfas = [...bases].filter((b) => !ancestrais(b).some((p) => defesas.has(p)))
+      relatar(
+        r,
+        FALHA,
+        orfas.map((b) => achado(`${b}components/ui/`, 'no components.json here or above')),
+      )
       return orfas.length
         ? `components/ui/ imitating the convention, with no components.json in any directory above: ` +
             orfas
@@ -2944,6 +3125,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'no orphan JSON Schema',
+    falha: ['JSON Schema nothing reads', 'JSON Schemas nothing reads'],
+    porque: 'It promises a validation that never happens.',
+    conserto: 'Validate with it in the code or in a test, or delete it.',
     checar: (r) => {
       const schemas = r.arquivos.filter((a) => /\.schema\.json$/.test(a))
       if (!schemas.length) return na('no .schema.json in the repository')
@@ -2960,6 +3144,11 @@ export const REGRAS = [
       // and it was false.
       const todo = [...r.fontes, ...r.fontesTeste].map(([, t]) => t).join('\n')
       const orfaos = schemas.filter((s) => !todo.includes(basename(s)))
+      relatar(
+        r,
+        FALHA,
+        orfaos.map((s) => achado(s, 'no code and no test names this file')),
+      )
       return orfaos.length ? `defined and never read: ${orfaos.slice(0, 3).join(', ')}` : null
     },
   },
@@ -3030,6 +3219,9 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'content in conteudo/*.json, not inside src/ or app/',
+    falha: ['text of the site written in the code', 'texts of the site written in the code'],
+    porque: 'This repository keeps its content in conteudo/*.json, and this one escaped.',
+    conserto: 'Move the text to conteudo/ and read it from there.',
     // The reason for the applicability gate is in the comment block above
     // `RE_CONTEUDO_JSON`; the definition of "content literal" and the number it
     // gives across the 11 repositories are in the `PROSA` block, just below it.
@@ -3056,16 +3248,28 @@ export const REGRAS = [
       for (const [a, bruto] of alvos) {
         const t = semComentarioNemImport(bruto)
         const preco = PRECO_BRL.exec(t)
-        if (preco) achados.push(`${a}: price ${JSON.stringify(preco[0])}`)
+        if (preco)
+          achados.push(
+            achado(
+              noCodigo(a, bruto, preco[0]),
+              `price ${JSON.stringify(preco[0])}`,
+              `${a}: price ${JSON.stringify(preco[0])}`,
+            ),
+          )
         // Sentences only in files with JSX. In a plain `.ts` there is no text
         // node, and looking for markup there would read a comparison operator
         // as prose.
         if (!RE_JSX.test(a)) continue
         const frases = frasesDeConteudo(t)
         if (frases.length) {
-          achados.push(`${a}: sentence ${JSON.stringify(frases[0].slice(0, 60))}`)
+          const frase = `sentence ${JSON.stringify(frases[0].slice(0, 60))}`
+          // The sentence was put together across tags, so only its first words are
+          // looked for in the file.
+          const comeco = frases[0].split('…')[0].split(' ').slice(0, 3).join(' ')
+          achados.push(achado(noCodigo(a, bruto, comeco), frase, `${a}: ${frase}`))
         }
       }
+      relatar(r, FALHA, achados)
       return achados.length
         ? `${achados.length} content literal(s) outside conteudo/: ${achados.slice(0, 3).join(' · ')}`
         : null
@@ -3103,13 +3307,16 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'no Brazilian phone number in the code',
+    falha: ['phone number in the code', 'phone numbers in the code'],
+    porque: 'To change the number somebody has to change code, and a copy stays behind.',
+    conserto: 'Keep it in one content file and read it from there.',
     checar: (r) => {
       // The patterns below describe the shape of a BRAZILIAN phone number — the
       // `wa.me` link, the 55 country code, the DDD in parentheses. They are the
       // subject of the rule, not prose, and there is nothing in them to
       // translate.
-      const re =
-        /wa\.me\/\d{8,}|\+?55\s?\(?\d{2}\)?\s?9\d{4}-?\d{4}|\(\d{2}\)\s?9\d{4}-?\d{4}|\b\d{2}\s9\d{4}-\d{4}\b/
+      const marcado =
+        /wa\.me\/\d{8,}|\+?55\s?\(?\d{2}\)?\s?9\d{4}-?\d{4}|\(\d{2}\)\s?9\d{4}-?\d{4}|\b\d{2}\s9\d{4}-\d{4}\b/g
       // Comments out: see the `semComentario` note. What §12.3 forbids is the
       // number the program USES — the one that ships in the `wa.me` and in the
       // `tel:` —, and that one lives in executed code, not in a footnote.
@@ -3119,14 +3326,19 @@ export const REGRAS = [
       // code, in the same file, assembling the same link, passed clean. Context
       // is what separates a phone from a barcode: an EAN-13 does not become a
       // WhatsApp link, and that is why the raw digits only count accompanied.
-      const cru = /\b\d{2}9\d{8}\b/
+      const cru = /\b\d{2}9\d{8}\b/g
       const usaContato = /wa\.me|tel:|whatsapp/i
-      const hits = r.fontes
-        .filter(([, t]) => {
-          const limpo = semComentario(t)
-          return re.test(limpo) || (usaContato.test(limpo) && cru.test(limpo))
-        })
-        .map(([a]) => a)
+      const hits = []
+      for (const [a, bruto] of r.fontes) {
+        const limpo = semComentario(bruto)
+        const numeros = [
+          ...(limpo.match(marcado) ?? []),
+          ...(usaContato.test(limpo) ? (limpo.match(cru) ?? []) : []),
+        ]
+        if (!numeros.length) continue
+        hits.push(a)
+        relatar(r, FALHA, [achado(noCodigo(a, bruto, numeros[0]), '')])
+      }
       return hits.length
         ? `a phone is content, not code (§12.3) — ${hits.length} file(s): ${hits.slice(0, 3).join(', ')}`
         : null
@@ -3140,6 +3352,9 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'shadcn with the apparatus, not just the folder',
+    falha: ['piece of shadcn missing', 'pieces of shadcn missing'],
+    porque: 'components.json is here, and what its components import is not.',
+    conserto: 'Install what is listed, or run npx shadcn init again.',
     checar: (r) => {
       // Same fix as `ui-falso` and `formatter`: `components.json` looked for at
       // any depth, the apparatus looked for in every manifest. Before, no
@@ -3188,6 +3403,11 @@ export const REGRAS = [
       const MISTURADORES = ['tailwind-merge', 'cn']
       if (!MISTURADORES.some((m) => d[m]))
         faltam.push(`a class merger (${MISTURADORES.join(' or ')})`)
+      relatar(
+        r,
+        FALHA,
+        faltam.map((x) => achado(r.componentsJson[0], `needs ${x}`)),
+      )
       return faltam.length ? `components.json with no ${faltam.join(', ')}` : null
     },
   },
@@ -3213,6 +3433,9 @@ export const REGRAS = [
     // whole output off.
     nivel: 'N2',
     titulo: 'no production URL outside configuration',
+    falha: ['production address in the code', 'production addresses in the code'],
+    porque: 'Pointing another environment somewhere else takes a code change.',
+    conserto: 'Read it from an environment variable, with this value as the default.',
     checar: (r) => {
       // FIX 1 — the env-fallback pattern, which is the RIGHT pattern.
       //
@@ -3255,19 +3478,24 @@ export const REGRAS = [
         /[A-Za-z0-9_$]*(?:url|uri|endpoint|origin|origem|host|base|site|api|endereco|endereço|servidor)\s*[:=]\s*$/i
 
       const hits = []
+      const lugares = []
       for (const [a, bruto] of r.fontes) {
         if (/config|\.d\.ts$/i.test(a)) continue
-        const t = bruto.replace(ENV_FALLBACK, ' ')
+        // Blanks of the same length, so an index here is an index in the file.
+        const t = bruto.replace(ENV_FALLBACK, (s) => s.replace(/[^\n]/g, ' '))
         for (const m of t.matchAll(ABERTURA)) {
           // 60 characters are enough for the roomiest `const LONG_NAME =` and
           // keep a neighboring line from lending its verdict to the next one.
           const antes = t.slice(Math.max(0, m.index - 60), m.index)
           if (CHAMADA.test(antes) || NOME_ENDERECO.test(antes)) {
             hits.push(a)
+            const [endereco] = /^https?:\/\/[^/\s]+/i.exec(m[2])
+            lugares.push(achado({ caminho: a, ...posicaoEm(t, m.index) }, endereco))
             break
           }
         }
       }
+      relatar(r, FALHA, lugares)
       return hits.length ? `${hits.length} file(s): ${hits.slice(0, 3).join(', ')}` : null
     },
   },
@@ -3277,6 +3505,12 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'no hex duplicating a CSS token',
+    falha: [
+      'color written in the CSS and in the code',
+      'colors written in the CSS and in the code',
+    ],
+    porque: 'The CSS token changes, and the copy in the code does not.',
+    conserto: 'Use the CSS variable.',
     checar: (r) => {
       // Only accuses hex that ALREADY EXISTS as a token in the CSS. A loose hex
       // has too many legitimate contexts — three.js material, overlay veil —
@@ -3314,10 +3548,15 @@ export const REGRAS = [
       // the middle of a `url(//cdn…)`, and erasing the rest of that line would
       // take a real token out of the table.
       const dup = new Set()
-      for (const [, t] of r.fontes)
+      const lugares = []
+      for (const [a, t] of r.fontes)
         for (const m of semComentario(t).matchAll(/#[0-9a-f]{6}/gi)) {
-          if (noCss.has(m[0].toLowerCase())) dup.add(m[0].toLowerCase())
+          const cor = m[0].toLowerCase()
+          if (!noCss.has(cor) || dup.has(cor)) continue
+          dup.add(cor)
+          lugares.push(achado(noCodigo(a, t, m[0]), cor))
         }
+      relatar(r, FALHA, lugares)
       return dup.size
         ? `${dup.size} color(s) defined in both places: ${[...dup].slice(0, 3).join(', ')}`
         : null
@@ -3329,6 +3568,9 @@ export const REGRAS = [
     classe: 'heurística',
     nivel: 'N1',
     titulo: 'one language only in the repository',
+    falha: 'comments in two languages',
+    porque: 'Whoever reads one of them skips half the comments.',
+    conserto: 'Pick one language for the comments.',
     checar: (r) => {
       // The Portuguese stopwords below are the DETECTOR, not prose. Translating
       // them makes the rule stop detecting Portuguese, which is the one thing
@@ -3374,6 +3616,7 @@ export const REGRAS = [
       }
 
       const menor = Math.min(ptN, enN)
+      if (menor >= 3) relatar(r, FALHA, [`${ptN} files in Portuguese, ${enN} in English`])
       return menor >= 3 ? `comments in pt (${ptN}) and en (${enN}) in the same repository` : null
     },
   },
@@ -3406,7 +3649,8 @@ export function lerRepo(dir) {
   // repository uses `manifestos`.
   const raiz_ = manifestos.find((m) => m.rel === 'package.json')
   const pkg = raiz_?.estado === 'ok' ? raiz_.valor : null
-  const { producao: fs_, teste: fsTeste } = fontes(dir, arquivos)
+  const { producao: fs_, teste: fsTeste, doRebar } = fontes(dir, arquivos)
+  if (doRebar.length) ignorados.doRebar = doRebar
   // `ehTeste` serves BOTH ends: it defines what satisfies the `testes` rule and
   // filters what enters `fontes()`. Measured in the attack, with the same
   // bytes: renaming a folder to `proofs/` took its content out of env-example,
@@ -3429,8 +3673,13 @@ export function lerRepo(dir) {
   // a monorepo — see `documentadaPara`.
   const varsEnv = new Map()
   for (const [caminho, t] of fs_) {
+    // An example reads what ITS reader has: `unjs/ofetch` was accused of the token in
+    // `examples/headers.mjs`, which nobody who runs or builds the library ever sets.
+    if (/(?:^|\/)examples?\//i.test(caminho)) continue
     for (const [, espaco, nome] of semComentario(t).matchAll(
-      /(process|import\.meta)\.env\.([A-Z][A-Z0-9_]*)/g,
+      // The whole name or none of it: Windows spells one `SystemRoot`, and reading its
+      // first letter accused a project of a variable called S.
+      /(process|import\.meta)\.env\.([A-Z][A-Z0-9_]*)(?![A-Za-z0-9_])/g,
     )) {
       if (ENV_DO_AMBIENTE.has(nome)) continue
       if (espaco === 'import.meta' && BUILTIN_DO_BUNDLER.has(nome)) continue
@@ -3483,7 +3732,16 @@ function avaliar(dir, filtro) {
 
   const aRodar = filtro ? REGRAS.filter((x) => x.id === filtro) : REGRAS
   const resultados = aRodar.map((regra) => {
-    const base = { id: regra.id, titulo: regra.titulo, classe: regra.classe, nivel: regra.nivel }
+    const achados = []
+    // The findings of this rule as data, for the report. See `relatar`.
+    r.achados = achados
+    const base = {
+      id: regra.id,
+      titulo: regra.titulo,
+      classe: regra.classe,
+      nivel: regra.nivel,
+      achados,
+    }
     let saida
     try {
       saida = regra.checar(r)
@@ -3498,14 +3756,7 @@ function avaliar(dir, filtro) {
   return { dir, nome: r.nome, ignorados: r.ignorados, resultados }
 }
 
-// ───────────────────────────────────────────────────────────────── output
-
-const MARCA = {
-  passou: () => c.verde('✓'),
-  reprovou: () => c.vermelho('✗'),
-  na: () => c.fraco('–'),
-  quebrou: () => c.amarelo('⚠'),
-}
+// ───────────────────────────────────────────────────────────────── the score
 
 export function nota(resultados) {
   const det = resultados.filter((x) => x.classe === 'determinística')
@@ -3518,126 +3769,54 @@ export function nota(resultados) {
   }
 }
 
-/**
- * The scoreboard as DATA: which lines the terminal prints, in which order, and
- * the score line. `imprimir` writes it with colors; `tooling/scoreboard.mjs`
- * draws the same data into `docs/assets/rebar-scoreboard.svg`.
- *
- * WHY IT IS ONE FUNCTION AND NOT TWO. The README image claimed to be "the real
- * output, generated from the run" and was a hand-kept SVG: measured on
- * 2026-09-16 it showed `14 of 14 · 4 not applicable` with `ci-gates` as N/A and
- * the old `formatter` title, while the run printed `15 of 15 · 3 not
- * applicable`. A second renderer that decides on its own which heuristics are
- * visible is the same defect waiting to happen again — the first thing a
- * reader compares with the image is what `npx` prints.
- */
-export function placar(a) {
-  const det = a.resultados.filter((x) => x.classe === 'determinística')
-  const heu = a.resultados.filter((x) => x.classe === 'heurística')
-  const heuVisiveis = heu.filter((x) => x.estado === 'reprovou' || x.estado === 'quebrou')
-  return { det, heuVisiveis, nota: nota(a.resultados) }
+// ───────────────────────────────────── the questions that read no repository
+
+/** The version in package.json: the release this checkout is, for whoever reports a bug. */
+export function versaoDoRebar() {
+  const manifesto = new URL('../../package.json', import.meta.url)
+  return JSON.parse(readFileSync(manifesto, 'utf8')).version
 }
 
-function imprimir(a) {
-  if (a.erro) {
-    console.log(`\n${c.forte(a.nome)}\n  ${c.vermelho('✗')} ${a.erro}`)
-    return
-  }
-
-  const { det, heuVisiveis, nota: n } = placar(a)
-
-  console.log(`\n${c.forte('rebar-check')} · ${c.forte(a.nome)}`)
-  for (const x of det) {
-    const detalhe = x.motivo ? c.fraco(`  ${x.motivo}`) : ''
-    const titulo = x.estado === 'na' ? c.fraco(x.titulo) : x.titulo
-    console.log(`  ${MARCA[x.estado]()} ${x.id.padEnd(18)} ${titulo}${detalhe}`)
-  }
-  if (heuVisiveis.length) {
-    console.log(c.fraco('  ── heuristics (they do not enter the score, they do not drop the CI)'))
-    for (const x of heuVisiveis) {
-      console.log(`  ${MARCA[x.estado]()} ${x.id.padEnd(18)} ${c.fraco(x.motivo)}`)
-    }
-  }
-
-  if (n.total === 0) {
-    console.log(`  ${c.fraco('nothing evaluable in this repository')}`)
-  } else {
-    const txt = `${n.ok} of ${n.total}`
-    console.log(
-      `  ${n.ok === n.total ? c.verde(txt) : c.vermelho(txt)}` +
-        (n.na ? c.fraco(`  ·  ${n.na} not applicable`) : '') +
-        (heuVisiveis.length ? c.fraco(`  ·  ${heuVisiveis.length} warning(s)`) : ''),
-    )
-  }
-  if (n.quebrou) {
-    console.log(
-      `  ${c.amarelo(`⚠ ${n.quebrou} rule(s) BROKE — defect of rebar-check, outside the score`)}`,
-    )
-  }
-  const ig = a.ignorados
-  // Every exclusion gate prints a line, even when it hid nothing wrong. Bypass
-  // A and B were invisible: one raised a number in dim grey with no symbol, the
-  // other raised nothing. A warning with the LIST, not just the count — a
-  // number on its own cannot be checked.
-  if (ig?.marcadoresRecusados?.length) {
-    console.log(
-      `  ${c.amarelo(`⚠ ${ig.marcadoresRecusados.length} caso.json IGNORED as proof marker:`)}`,
-    )
-    for (const m of ig.marcadoresRecusados) console.log(`      ${c.amarelo(m)}`)
-  }
-  if (ig?.modelosRecusados?.length) {
-    console.log(
-      `  ${c.amarelo(`⚠ ${ig.modelosRecusados.length} modelo.json IGNORED as template marker:`)}`,
-    )
-    for (const m of ig.modelosRecusados) console.log(`      ${c.amarelo(m)}`)
-  }
-  if (ig?.rebarignoreClandestino) {
-    console.log(
-      `  ${c.amarelo('⚠ .rebarignore exists on disk and is NOT tracked — ignored entirely')}`,
-    )
-  }
-  if (ig?.rebarignore) {
-    console.log(`  ${c.amarelo(`⚠ ${ig.rebarignore} file(s) hidden by .rebarignore`)}`)
-  }
-  if (ig?.provas) {
-    // Grouped BY ROOT. While there was only one, the prefix came out factored
-    // so as not to repeat 40 characters per line and hide the list inside its
-    // own length. With two roots, factoring a common prefix that no longer
-    // exists would print a case from the security module as if it lived under
-    // rebar-check — each root comes out with its own.
-    // Grouped BY ROOT ever since there is more than one: factoring a common
-    // prefix that no longer exists would print a case name from the security
-    // module as if it lived under rebar-check.
-    const porRaiz = RAIZES_DE_PROVA.map((raiz) => {
-      const nomes = (ig.raizesDeProva || [])
-        .filter((p) => p.startsWith(raiz))
-        .map((p) => p.slice(raiz.length, -1))
-      return nomes.length ? `${raiz}{${nomes.join(', ')}}` : null
-    }).filter(Boolean)
-    console.log(
-      c.fraco(
-        `  ${ig.provas} proof case file(s), outside the evaluation  ·  ${porRaiz.join('  ·  ')}`,
-      ),
-    )
-  }
-  if (ig?.modelos) {
-    // The count comes out even when it is benign, and it names the roots: an
-    // exclusion nobody sees is an exclusion nobody checks. It is the same rule
-    // as the proofs line, just above.
-    console.log(
-      c.fraco(
-        `  ${ig.modelos} generator template file(s), outside the evaluation` +
-          `  ·  ${(ig.raizesDeModelo || []).join(', ')}`,
-      ),
-    )
-  }
-  if (ig?.testes) {
-    const amostra = ig.amostraTestes?.length ? `: ${ig.amostraTestes.join(', ')}` : ''
-    console.log(
-      c.fraco(`  ${ig.testes} code file(s) outside the content rules for being tests${amostra}`),
-    )
-  }
+/** `--list-rules`, the same for the two rulers: grouped by what a failure costs. */
+export function listaDeRegras(nome, regras) {
+  const largura = Math.max(...regras.map((x) => x.id.length))
+  const grupo = (classe, titulo) => [
+    '',
+    titulo,
+    ...regras
+      .filter((x) => x.classe === classe)
+      .map((x) => `  ${x.id.padEnd(largura)}  ${x.nivel}  ${x.titulo}`),
+  ]
+  return [
+    `${nome} ${versaoDoRebar()} · ${regras.length} rules`,
+    ...grupo('determinística', 'deterministic: a failure exits 1'),
+    ...grupo('heurística', 'heuristic: a warning, and a failure only with --heuristics'),
+  ].join('\n')
 }
+
+/** The three flags every program of rebar answers, or null. They win over the rest. */
+export function perguntaSemRepositorio(args) {
+  if (args.includes('--help') || args.includes('-h')) return 'ajuda'
+  if (args.includes('--version') || args.includes('-v')) return 'versao'
+  return args.includes('--list-rules') ? 'regras' : null
+}
+
+const AJUDA = `rebar: checks that a repository has its engineering basics and that they are enforced.
+It reads the files git tracks and writes nothing in it.
+
+Usage
+  rebar [path ...]              check one repository or several (default: this folder)
+  rebar new <name> [domain]     generate a project with the gate inside
+  rebar-security [path ...]     prompt-injection signatures and secrets: a program of its own
+
+Options
+${ajudaDasOpcoes([...COMUNS, { nome: 'mcp', ajuda: 'serve the rules to an agent over stdio' }])}
+
+Exit codes
+  0    everything that applies passed
+  1    a rule failed
+  2    not a repository, or a wrong invocation
+  127  a rule broke: a defect of rebar, not of the repository`
 
 // ─────────────────────────────────────────────────────────────────── main
 //
@@ -3711,6 +3890,15 @@ if (EH_PROGRAMA) {
     process.exit(0)
   }
 
+  // ─── the questions that need no repository, and win over any other argument
+  const pergunta = perguntaSemRepositorio(args)
+  if (pergunta) {
+    if (pergunta === 'ajuda') console.log(AJUDA)
+    else if (pergunta === 'versao') console.log(versaoDoRebar())
+    else console.log(listaDeRegras('rebar-check', REGRAS))
+    process.exit(0)
+  }
+
   // ─── dispatch of `--mcp`, also BEFORE option parsing
   //
   // This flag audits NOTHING: it hands the process to the MCP server, which
@@ -3759,18 +3947,14 @@ if (EH_PROGRAMA) {
     process.exit(filho.status ?? 1)
   }
 
-  const json = args.includes('--json')
-  const heuristicasBarram = args.includes('--heuristics')
-  const regraArg = args.find((a) => a.startsWith('--rule='))
-  const filtro = regraArg ? regraArg.slice('--rule='.length) : null
-
-  const desconhecidas = args.filter(
-    (a) => a.startsWith('--') && !/^--(json|heuristics|rule=)/.test(a),
-  )
-  if (desconhecidas.length) {
-    console.error(`rebar-check: unknown option: ${desconhecidas.join(', ')}`)
+  const { valores, alvos, erro } = lerArgumentos(args, COMUNS)
+  if (erro) {
+    console.error(`rebar-check: ${erro}`)
+    console.error('             rebar --help lists what it takes')
     process.exit(2)
   }
+  const heuristicasBarram = valores.heuristics === true
+  const filtro = valores.rule ?? null
 
   if (filtro && !REGRAS.some((x) => x.id === filtro)) {
     console.error(`rebar-check: unknown rule: ${filtro}`)
@@ -3782,48 +3966,25 @@ if (EH_PROGRAMA) {
     process.exit(2)
   }
 
-  const alvos = args.filter((a) => !a.startsWith('--'))
   if (!alvos.length) alvos.push(process.cwd())
 
   const avaliacoes = alvos.map((d) => avaliar(d, filtro))
-
-  if (json) {
-    console.log(
-      JSON.stringify(
-        avaliacoes.map((a) => (a.erro ? a : { ...a, nota: nota(a.resultados) })),
-        null,
-        2,
+  emitir(avaliacoes, {
+    programa: 'rebar-check',
+    regras: REGRAS,
+    versao: versaoDoRebar(),
+    valores,
+    jsonAntigo: () =>
+      avaliacoes.map((a) =>
+        a.erro
+          ? a
+          : {
+              ...a,
+              resultados: a.resultados.map(({ achados, ...x }) => x),
+              nota: nota(a.resultados),
+            },
       ),
-    )
-  } else {
-    for (const a of avaliacoes) imprimir(a)
-    if (avaliacoes.length > 1) {
-      console.log(`\n${c.forte('summary')}`)
-      for (const a of avaliacoes) {
-        if (a.erro) {
-          console.log(`  ${a.nome.padEnd(24)} ${c.vermelho(a.erro)}`)
-          continue
-        }
-        const n = nota(a.resultados)
-        if (!n.total) {
-          console.log(`  ${a.nome.padEnd(24)} ${c.fraco('nothing evaluable')}`)
-          continue
-        }
-        // A FIXED-WIDTH bar. With N/A leaving the denominator each repository
-        // has a different total, and a variable-length bar would make 2/6 look
-        // worse than 3/11 — a comparison the ruler does not support.
-        const pct = n.ok / n.total
-        const cheio = Math.round(pct * 10)
-        const barra = '█'.repeat(cheio) + '·'.repeat(10 - cheio)
-        console.log(
-          `  ${a.nome.padEnd(24)} ${pct === 1 ? c.verde(barra) : c.vermelho(barra)}` +
-            ` ${String(Math.round(pct * 100)).padStart(3)}%` +
-            c.fraco(` ${n.ok}/${n.total}`) +
-            (n.na ? c.fraco(` · ${n.na} n/a`) : ''),
-        )
-      }
-    }
-  }
+  })
 
   // Order of the codes: BROKE dominates FAILED. A defect in the checker
   // invalidates the verdict — you do not accuse a repository with a ruler that

@@ -1053,18 +1053,19 @@ describe('mcp-ansi-escape', () => {
     }
   })
 
-  // rebar-check spells an escaped ESC for its own colours and has no server
-  // marker, so it is no candidate. tooling/security/index.mjs
-  // takes its colours from node:util and spells none, because prove-table.mjs
-  // holds every exported table against that file; it rides along to prove it
-  // is no candidate either, now that it re-exports the marker table by name.
-  test('does not fire on tooling/rebar-check/index.mjs nor tooling/security/index.mjs', () => {
+  // The gate runner spells an escaped ESC for its own colours and has no server
+  // marker, so it is no candidate. (rebar-check was the sample here until its
+  // colours moved to tooling/report, which takes them from node:util.)
+  // tooling/security/index.mjs spells none, because prove-table.mjs holds every
+  // exported table against that file; it rides along to prove it is no candidate
+  // either, now that it re-exports the marker table by name.
+  test('does not fire on tooling/verify/verify.mjs nor tooling/security/index.mjs', () => {
     const ler = (rel) =>
       readFileSync(fileURLToPath(new URL(`../../../${rel}`, import.meta.url)), 'utf8')
-    const check = ler('tooling/rebar-check/index.mjs')
+    const portao = ler('tooling/verify/verify.mjs')
     assert.ok(
-      ESCAPES_DE_CONTROLE.some(([re]) => re.test(check)),
-      'tooling/rebar-check/index.mjs no longer spells an escaped ESC, so this proof proves nothing',
+      ESCAPES_DE_CONTROLE.some(([re]) => re.test(portao)),
+      'tooling/verify/verify.mjs no longer spells an escaped ESC, so this proof proves nothing',
     )
     const seguranca = ler('tooling/security/index.mjs')
     assert.ok(
@@ -1072,7 +1073,7 @@ describe('mcp-ansi-escape', () => {
       'tooling/security/index.mjs spells an escaped ESC again; prove-table.mjs fails on that',
     )
     const arquivos = [
-      { caminho: 'tooling/rebar-check/index.mjs', conteudo: check },
+      { caminho: 'tooling/verify/verify.mjs', conteudo: portao },
       { caminho: 'tooling/security/index.mjs', conteudo: seguranca },
     ]
     assert.deepEqual(heuristica(repositorio(arquivos)), NENHUM_SERVIDOR)

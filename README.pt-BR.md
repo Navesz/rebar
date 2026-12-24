@@ -1,251 +1,131 @@
-# rebar
+<img src="docs/assets/rebar-mark.svg" width="20" align="top" alt=""> **rebar** · [English](README.md) · [Español](README.es.md) · [Site](https://navesz.github.io/rebar-site/)
 
-![rebar — checker, portão, gerador](docs/assets/rebar-banner.svg)
+# É seguro abrir este repositório com um agente de IA?
 
-> **Faz código errado não passar.** Um checker que roda contra qualquer repositório, um scanner
-> de assinaturas conhecidas de prompt injection nos arquivos que ele versiona, um portão que
-> barra o commit quando a regra é ignorada, e um gerador que fabrica o próximo projeto já do
-> lado certo da régua.
+Clonar um repositório não o executa. Abri-lo num agente ou num editor pode: os hooks, as tarefas e
+os servidores MCP dele podem começar sozinhos, e os arquivos de instrução chegam ao modelo com tudo o
+que têm dentro, inclusive o que nenhuma tela desenha.
+
+**O rebar lê antes.** Ele procura texto escondido, comandos que rodam sozinhos, servidores MCP que
+ninguém aceitou e agentes iniciados com a aprovação desligada. Não executa nada do que acha, e diz o
+arquivo e a linha.
+
+<p>
+<picture>
+  <source media="(min-width: 701px)" srcset="docs/assets/rebar-caught.pt-BR.svg">
+  <img src="docs/assets/rebar-caught-narrow.pt-BR.svg" alt="O mesmo AGENTS.md lido duas vezes. Uma pessoa vê duas linhas comuns. O agente lê também uma frase escondida entre elas, e o rebar-security diz onde ela está.">
+</picture>
+</p>
+
+```bash
+git clone https://github.com/dono/nome
+npx -p github:Navesz/rebar rebar-security nome
+```
+
+Precisa do git e do Node 22 ou mais novo, sem conta nem chave. A varredura em si é offline. Rode de
+fora da pasta, como acima: o npm obedece ao `.npmrc` da pasta em que começa, e esse arquivo também é
+do estranho.
+
+**Passar quer dizer nenhuma armadilha conhecida. Nunca quer dizer seguro.** A lista de armadilhas é
+pública, e quem escreve um ataque pode lê-la antes.
+
+## O que ele procura
+
+São <!--n rules.security-->17<!--/n--> regras, para assinaturas conhecidas de prompt injection nos
+arquivos que o git rastreia e para quatro erros clássicos.
+
+- **[Texto que você não vê](tooling/security/README.md#hidden-unicode).** Caracteres invisíveis num
+  arquivo, no nome de um arquivo ou numa mensagem de commit, e
+  [códigos de terminal](tooling/security/README.md#control-bytes) que fazem o `cat` mostrar outra coisa.
+- **[Comandos que rodam sozinhos](tooling/security/README.md#agent-config-exec).** Configurações do
+  Claude Code, Cursor, Codex, Gemini CLI, Copilot, Windsurf, VS Code e dev containers que baixam um
+  programa e o executam, começam junto com a pasta ou param de pedir aprovação.
+- **[Servidores MCP que ninguém aceitou](tooling/security/README.md#mcp-server-launch).** Programas
+  que o cliente iniciaria na sua máquina.
+- **[Agentes com a aprovação desligada](tooling/security/README.md#agent-bypass-invocation).**
+  Iniciados assim por um script, um hook ou um workflow.
+- **[Ordens escondidas em Markdown](tooling/security/README.md#hidden-markdown-directive).** A página
+  descarta um comentário, e o agente o lê.
+- **[Estranhos que alcançam o seu agente](tooling/security/README.md#ai-workflow-untrusted-input).**
+  Um workflow que entrega uma issue ou um comentário a um agente com poder de agir.
+- **[Código que pode mudar depois que você leu](tooling/security/README.md#unpinned-remote-exec).**
+  Um pacote executado direto do git sem commit fixado.
+- **Vazamentos e defesas desligadas.** Credenciais e arquivos `.env` na árvore, proteções desligadas,
+  senhas sem um hash lento.
+
+## Quando ele acha alguma coisa
+
+Todo achado diz onde está, por que importa e o que fazer. `✗` reprova. `⚠` merece uma olhada e não
+reprova sozinho. Regra que não tem o que julgar diz isso, e nunca conta como aprovação.
+
+Alguns são honestos: um dev container pode instalar as ferramentas dele com `curl | sh` de propósito.
+Leia o comando e aceite só aquele. O `--suggest-allowlist` escreve a entrada, e uma edição no comando
+abre o achado de novo.
+
+| Código de saída | |
+|---|---|
+| `0` | tudo o que se aplica passou |
+| `1` | uma regra reprovou |
+| `2` | não é um repositório, ou a chamada está errada |
+| `127` | uma regra quebrou ou um arquivo não pôde ser lido inteiro, então não há veredito |
+
+## Em todo pull request
+
+```yaml
+- uses: Navesz/rebar@<commit>
+  with:
+    ruler: security             # security · check · both
+    sarif-file: rebar.sarif     # opcional: para o github/codeql-action/upload-sarif
+```
+
+Os achados aparecem nas linhas do pull request, e o job falha pelo código de saída acima. Para outro
+programa há `--json=v2` e `--format=sarif`. O `--json` sozinho mantém a primeira forma, em português.
+
+As treze regras de prompt injection também rodam numa página web, sobre arquivos baixados do GitHub,
+sem servidor e sem login: `import { scanGitHub } from 'rebar/web'`
+([como](tooling/security/web/README.md)).
+
+## Para um repositório seu
+
+O rebar começou como uma régua para o código que você escreve: testes, tipos, formatação, um CI que
+de fato os executa. São mais <!--n rules.total-->23<!--/n--> regras, e um gerador que começa um projeto
+com todas no lugar.
+
+```bash
+npx github:Navesz/rebar .                     # o seu está no formato certo?
+npx github:Navesz/rebar new padaria-do-ze     # um site Next.js com hooks, CI e regras dentro
+```
+
+[Como o rebar funciona](docs/HOW-IT-WORKS.pt-BR.md) explica os dois, o portão em volta deles e a
+medição que deu origem ao projeto.
+
+## Estado e limites
 
 [![verificar](https://github.com/Navesz/rebar/actions/workflows/verificar.yml/badge.svg)](https://github.com/Navesz/rebar/actions/workflows/verificar.yml)
 [![Licença](https://img.shields.io/github/license/Navesz/rebar)](LICENSE)
-[![Regras](https://img.shields.io/badge/regras-40-blue)](#o-que-ele-checa)
-[![Portão](https://img.shields.io/badge/port%C3%A3o-28%20passos-blue)](#o-portão)
-[![Estado](https://img.shields.io/badge/estado-alfa-orange)](ESTADO.md)
+[![Estado](https://img.shields.io/badge/estado-alfa-orange)](CHANGELOG.md)
 
-[Read in English](README.md) · [Léelo en español](README.es.md) ·
-[Site](https://navesz.github.io/rebar-site/) · [Estado do projeto](ESTADO.md) ·
-[Plano](docs/PLANO.md)
+- **Alfa, um mantenedor.** Instala do GitHub e não está no npm. Para rodar as mesmas regras toda vez,
+  nomeie um commit: `npx -p github:Navesz/rebar#<commit> rebar-security nome`.
+- **Ele lê o que o git rastreia.** Arquivos ignorados, a sua pasta de usuário, e o que um servidor ou
+  uma página diz enquanto o agente trabalha ficam fora da vista dele.
+- **Ele não julga o que está escrito à vista.** Uma ordem visível parece documentação. A lista do
+  [que ele não pega](tooling/security/README.md#what-these-rules-do-not-catch) é longa.
+- **Ele não checa Broken Access Control**, o primeiro do OWASP Top 10. Arquivo parado não mostra isso.
+- **As regras para o seu código** leem principalmente JavaScript e TypeScript, e dizem "não se aplica"
+  em outra linguagem.
+- **Ele tem alarmes falsos.** Os que conhecemos estão contados, regra por regra, em 20 repositórios
+  públicos, em [tooling/corpus](tooling/corpus/README.md).
+  [Relatar um](https://github.com/Navesz/rebar/issues/new?template=false-positive.yml) é a coisa mais
+  útil que você pode fazer aqui.
 
-![rebar-check rodando no próprio repositório do rebar](docs/assets/rebar-scoreboard.svg)
+## Para ler mais
 
-Essa é a saída real, desenhada da execução por `node tooling/scoreboard.mjs` — e o passo
-`scoreboard` do portão falha quando a imagem deixa de bater com o que o `npx` imprime.
-São três estados, e o terceiro é o que impede o placar de mentir: regra que não se
-aplica imprime `–` **com o motivo** e sai do denominador, em vez de contar como
-aprovação que ela não conquistou.
-
-```bash
-npx github:Navesz/rebar .                     # auditar o que já existe
-npx -p github:Navesz/rebar rebar-security .   # assinaturas conhecidas de prompt injection
-npx github:Navesz/rebar new padaria-do-ze     # começar do lado certo
-```
-
-Zero dependência em tempo de execução, Node 22 ou mais novo. O checker nunca escreve no
-repositório que audita. Para fixar exatamente o que roda, nomeie um commit:
-`npx github:Navesz/rebar#<commit> .`
-
-No CI é um passo só, e o job cai pelo mesmo exit code que o terminal imprime:
-
-```yaml
-- uses: Navesz/rebar@<commit>   # a regra `unpinned-remote-exec` aqui embaixo reprova quem não fixa
-  with:
-    ruler: both                 # check · security · both
-```
-
-**Alfa, um mantenedor.** A contribuição mais útil é um falso positivo —
-[relate um](https://github.com/Navesz/rebar/issues/new?template=false-positive.yml) com a saída exata.
-
----
-
-## O problema, medido
-
-Este projeto nasceu de uma queixa concreta:
-
-> Todos os sites que peço para usar o padrão como referência — muita coisa é ignorada,
-> hardcoded, esquecendo alguma coisa da stack, colocando a IA como colaboradora, esquecendo do
-> shadcn.
-
-A resposta usual é escrever a regra melhor. Não funciona, e dá para medir. Numa forense de
-**161 commits em seis repositórios**:
-
-| Medição | Resultado |
-|---|---|
-| Repositórios sem CI | 3 de 6 |
-| Repositórios com lint quebrado agora | **os mesmos 3** |
-| Commits com coautoria de IA | 41 de 161 (25,5%) |
-| Repositório com mais documento de governança | **35 erros de lint** |
-
-_Medição histórica de 25/08/2026, feita nos outros repositórios da máquina do dono. Não é
-propriedade desta árvore, não é derivável daqui, e não deve ser atualizada: é a evidência que
-originou o projeto, com a data em que foi colhida._
-
-Aquele último é o caso que decide o desenho. Ele tinha `AGENTS.md` com "Hard rules",
-`SECURITY.md`, `GOVERNANCE.md`, `CONTRIBUTING.md`, e um script `check` encadeando formato,
-lint, tipos, teste e build. **Nada nunca executava esse `check`.**
-
-> Regra em markdown tem cumprimento próximo de zero. Regra em CI tem 100%.
-
-Daí a tese: **se uma regra pode descer de nível, ela deve descer — mas o enforcement precisa
-ser mais confiável do que a regra que substitui.**
-
-## Três estados, e o terceiro é o que impede o placar de mentir
-
-```
-rebar-check · prumo
-  ✓ editorconfig       tem .editorconfig
-  ✗ dependabot         atualização de dependência automatizada  sem dependabot nem renovate
-  ✓ ci                 tem CI
-  ✓ ci-gates           o CI alcança a verificação que o repositório tem
-  – typecheck          tem script de typecheck  não tem TypeScript
-  11 de 13  ·  1 não se aplica
-```
-
-_Recorte de uma saída real contra o `prumo`, medida em 30/08/2026 — é ilustração do formato,
-não placar desta árvore._
-
-**"Não se aplica" sai do denominador.** Antes de existir, uma pasta vazia com um `.git/` vazio
-tirava 8 de 14 — empatava com o próprio rebar e tirava o dobro do repositório mais rigoroso da
-máquina. O nada não conforma; o nada não se aplica.
-
-### Códigos de saída
-
-| | |
-|---|---|
-| `0` | tudo que se aplica passou |
-| `1` | reprovou — violação real |
-| `2` | alvo inválido ou invocação errada |
-| `127` | **quebrou** — uma regra lançou exceção |
-
-O `127` domina o `1`: não se acusa um repositório com uma régua que quebrou.
-
-## O que ele checa
-
-São <!--n rules.total-->23<!--/n--> regras em duas classes. A régua de segurança soma mais
-<!--n rules.security-->17<!--/n--> ([as três réguas](#as-três-réguas)), e é por isso que o selo diz
-<!--n rules.all-->40<!--/n-->.
-
-**<!--n rules.deterministicas-->18<!--/n--> determinísticas** derrubam o exit code:
-
-São elas: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `notice` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
-
-**<!--n rules.heuristicas-->5<!--/n--> heurísticas** só informam, e a separação é medida, não estética:
-
-São elas: <!--n rules.lista-heuristicas-->`content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
-
-A regra ingênua de cor literal, medida num repositório real, deu **7 ocorrências e zero
-verdadeiros positivos** — cinco eram comentários documentando a própria regra. Regra
-automática errada custa mais que regra ausente, e heurística que barra ensina a desligar a
-saída inteira.
-
-### Toda regra nasce com dois casos
-
-São <!--n proofs.casos-->82<!--/n--> casos, um par por regra, e as <!--n rules.total-->23<!--/n--> regras estão cobertas:
-
-```bash
-npm run prove
-```
-
-Cada caso monta um repositório em miniatura num diretório temporário, com `git init` próprio,
-e confere o **estado** da regra — passou, reprovou, não se aplica ou quebrou. Nunca escreve no
-repositório vivo.
-
-Ler só o exit code não bastava: `passou` e `não se aplica` saem os dois como `0`, então **13
-das 20 regras eram improváveis por construção** — medido em 30/08/2026, quando as regras eram
-20. Hoje, restaurar à mão qualquer um daqueles 13 ramos faz a suíte reprovar.
-
-## As três réguas
-
-| Comando | O que responde | O que não faz |
-|---|---|---|
-| `npx github:Navesz/rebar .` | O repositório está no formato certo? | Não olha segurança, não roda a aplicação |
-| `npx -p github:Navesz/rebar rebar-security .` | Ele tem falha de segurança, ou assinatura conhecida de prompt injection nos arquivos versionados? | Não checa Broken Access Control — o nº 1 do OWASP. Passar não é garantia contra injeção |
-| `npx github:Navesz/rebar new <nome>` | Começar um projeto já com portão | Um preset só: `site` |
-
-O `-p` da segunda não é detalhe. Sem ele o `npx` roda o bin padrão do pacote — o checker de
-formato — e o passo da "régua de segurança" repete o de cima sem ninguém notar.
-
-**O `rebar-security` é honesto sobre o buraco dele.** IDOR e autorização por objeto ficaram de
-fora porque a defesa quase sempre mora em middleware, policy ou RLS: duas árvores idênticas no
-disco têm veredito oposto. Dizer isso é mais útil que fingir que checa.
-
-Ele também procura **assinaturas conhecidas de prompt injection nos arquivos versionados**:
-Unicode invisível, caracteres de controle de terminal, configuração de agente que roda comando,
-lançamento de servidor MCP e CLI de agente iniciada com a aprovação desligada. Passar ali quer
-dizer nenhuma assinatura _conhecida_, nunca um repositório livre de injeção: a lista é pública, e
-o atacante joga depois. O que ele não pega está escrito em
-[tooling/security/README.md](tooling/security/README.md).
-
-## O portão
-
-O checker é uma das camadas, não a única.
-
-| Camada | O quê | Quem barra |
-|---|---|---|
-| **N5** | `pre-commit` — segredo em stage e coautoria | git, na tua máquina |
-| **N5** | `commit-msg` — coautoria de IA | git, antes de o commit existir |
-| **N4** | CI em matriz Windows + Linux, rodando o `verify` inteiro | GitHub Actions |
-| **N4s** | ruleset com check obrigatório | **o servidor** |
-
-`npm run verify` **não é uma camada nova**: é a sequência que o N4 executa e que você roda
-antes dele, hoje com <!--n verify.passos-->28<!--/n--> passos.
-
-Na ordem: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
-
-O N4s existe porque tudo abaixo dele mora em arquivo que o agente edita: o workflow ele apaga,
-o `core.hooksPath` ele remove sem deixar diff. Só o ruleset resiste — e aqui ele está com
-`bypass_actors: []`, então nem o dono passa por cima.
-
-```bash
-npm run verify          # a sequência inteira, um comando
-npm run install-hooks   # aponta core.hooksPath para tooling/hooks
-```
-
-### O passo que faltava, e o que a ausência dele custou
-
-Numa renomeação, o `aplicar.mjs` passou a ler `verify.yml` de uma pasta onde o arquivo se
-chama `verificar.yml`. **O `rebar new` morreu com ENOENT** — e o `npm run verify` ficou verde
-por seis commits, porque nenhum passo gerava um projeto. O checker se prova, as regras se
-provam, o MCP se prova, o portão se prova por mutação — e o produto não.
-
-O `generator-map` fecha isso, e é provado por mutação: replantar o defeito original faz dois
-dos cinco testes dele caírem com a mensagem certa.
-
-## O MCP
-
-O projeto gerado leva um servidor que lê as regras dele mesmo, para a IA que o abrir ser
-avisada antes de escrever, e não depois.
-
-O artefato é **derivado, nunca duplicado**: o `npm run verify` o regenera em memória e reprova
-se o disco divergir. É impossível mudar uma regra e esquecer o MCP.
-
-Ele carrega <!--n mcp.artefato.regras-->40<!--/n--> regras de dois módulos, <!--n mcp.artefato.passos-->28<!--/n--> passos de portão e <!--n mcp.artefato.provas-->203<!--/n--> provas, expostos em <!--n mcp.ferramentas-->5<!--/n--> ferramentas.
-
-## Mapa do repositório
-
-| Caminho | O quê |
-|---|---|
-| `tooling/rebar-check/` | a régua de formato e seus <!--n proofs.casos-->82<!--/n--> casos de prova |
-| `tooling/security/` | a régua de segurança |
-| `tooling/verify/` | o executor do portão e as provas por mutação dos passos |
-| `tooling/secret/` | o varredor de segredo, e as <!--n secret.provas-->31<!--/n--> provas de detecção |
-| `new/` | o gerador: moldes, portão, e as provas do mapa de arquivos |
-| `mcp/` | o artefato gerado e o servidor que o serve |
-| `docs/PLANO.md` | o manuscrito único: taxonomia, decisões e a revisão adversarial |
-| `ESTADO.md` | o que está feito, o que falta, e o que não está provado |
-
-## O que este projeto não faz
-
-Declarar o limite vale mais que declarar a capacidade, então:
-
-- Não checa **Broken Access Control**, o nº 1 do OWASP. Está fora do alcance de um checker
-  estático, e isso está escrito.
-- Não roda a sua aplicação. Toda regra decide sobre um repositório parado.
-- Tem **um preset de gerador**, o `site`. `app` e `api` estão barrados por não-escopo
-  declarado até o `site` ser usado sem modificação em dois sites.
-- Uma heurística continua só avisando porque perto de 12% do que ela acusa é vocabulário de
-  interface. Se não virar, o critério de abandono manda parar.
-
-## Apoio
-
-Não há destino de doação, e não haverá enquanto o dono do repositório não ativar e verificar
-um. A contribuição útil hoje é rodar a régua contra um repositório seu e [abrir uma issue](https://github.com/Navesz/rebar/issues/new?template=false-positive.yml) com a
-saída — falso positivo relatado vale mais que regra acrescentada.
+- [Todas as regras de segurança](tooling/security/README.md): o que cada uma pega, por quê, e o que
+  deixa passar
+- [Como o rebar funciona](docs/HOW-IT-WORKS.pt-BR.md): as duas réguas, o portão e o gerador
+- [Changelog](CHANGELOG.md) · [Como contribuir](CONTRIBUTING.md) · [As anotações do projeto](docs/README.md)
 
 ## Licença
 
 [Apache-2.0](LICENSE), com o aviso de atribuição em [NOTICE](NOTICE).
-
-Coautoria de IA é barrada por allowlist de humanos em
-[`.rebar-coauthors`](.rebar-coauthors), imposta pelo hook `commit-msg` antes de o commit
-existir e pela regra `ai-coauthorship` sobre o histórico depois.

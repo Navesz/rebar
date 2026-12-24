@@ -1,208 +1,128 @@
 #!/usr/bin/env node
-// scoreboard — draws docs/assets/rebar-scoreboard.svg from the real run.
+// scoreboard — draws the pictures of the documents from real runs.
 //
-// The README opens with that image and says it is "the real output, generated
-// from the run". For its first weeks it was a hand-kept SVG, and it drifted the
-// way every hand-kept copy in this repository drifted before a gate caught it:
-// measured on 2026-09-16 the image said `14 of 14 · 4 not applicable`, with
-// `ci-gates` as N/A and a `formatter` title that no longer exists, while
-// `npx github:Navesz/rebar .` printed `15 of 15 · 3 not applicable`.
+// Two of them, and neither is ever drawn by hand:
 //
-// So the image is now derived, never written by hand:
+//   docs/assets/rebar-caught*.svg      what the READMEs open with: rebar-security catching
+//                                      a sentence hidden in a sample repository. One file
+//                                      per language and per width, by tooling/caught.mjs
+//   docs/assets/rebar-scoreboard.svg   rebar-check on this repository, in
+//                                      docs/HOW-IT-WORKS.md, by tooling/report/svg.mjs
 //
-//   node tooling/scoreboard.mjs              runs rebar-check on this repository
-//                                            and rewrites the SVG
-//   node tooling/scoreboard.mjs --verificar  recomputes in memory, exits 1 when
-//                                            the file on disk is stale
+// The scoreboard was a hand-kept SVG in its first weeks, and it drifted the way every
+// hand-kept copy in this repository drifted before a gate caught it: measured on
+// 2026-09-16 the image said `14 of 14 · 4 not applicable`, with `ci-gates` as N/A and a
+// `formatter` title that no longer exists, while `npx github:Navesz/rebar .` printed
+// `15 of 15 · 3 not applicable`. So:
 //
-// It runs the CLI itself (`--json .`) instead of calling the rules in-process,
-// because what the reader compares the image with is what `npx` prints, and the
-// CLI is the only path that is guaranteed to be that. Which lines are shown and
-// in which order comes from `placar()`, the same function the terminal output
-// uses — a second renderer deciding on its own which heuristics are visible
-// would be the same drift with one more step.
+//   node tooling/scoreboard.mjs              runs the programs and rewrites the pictures
+//   node tooling/scoreboard.mjs --verificar  recomputes in memory, exits 1 when a file on
+//                                            disk is stale or missing, and names it
+//
+// For the scoreboard it runs the program with colour and at 80 columns, and hands the
+// BYTES IT PRINTED to the drawing. Until 2026-12-24 this file read `--json` and laid the
+// lines out itself, so the picture was a second drawing of the same data, one step away
+// from the drift above. `--all`, because a repository that passes prints a verdict and
+// little else, and what the picture shows is the three states.
 
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { placar } from './rebar-check/index.mjs'
+import { stripVTControlCharacters } from 'node:util'
+
+import { FORMATOS, IDIOMAS, desenharFlagrante, flagrar } from './caught.mjs'
+import { desenharTerminal } from './report/svg.mjs'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CHECKER = join(RAIZ, 'tooling', 'rebar-check', 'index.mjs')
-export const DESTINO = join(RAIZ, 'docs', 'assets', 'rebar-scoreboard.svg')
+const PASTA = 'docs/assets'
 
-const COR = {
-  fundo: '#0e1117',
-  borda: '#2f343c',
-  passou: '#53be70',
-  reprovou: '#ff6367',
-  na: '#6f757e',
-  quebrou: '#ec8435',
-  id: '#c9ced6',
-  titulo: '#8b9199',
-  motivo: '#5c626b',
-  cabecalho: '#ec8435',
-  forte: '#f0f3f6',
-}
-const MARCA = { passou: '✓', reprovou: '✗', na: '–', quebrou: '⚠' }
-const FONTE =
-  "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace"
-const LARGURA_MINIMA = 1120
-const PASSO = 22
-// Monospace at 14px averages ~8.45px per character; the width grows with the
-// longest line instead of letting a long reason run off the image.
-const PX_POR_CARACTERE = 8.45
-
-const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-/** Runs rebar-check on this repository and returns the report object. */
-export function relatorio(raiz = RAIZ) {
-  let saida
-  try {
-    saida = execFileSync(process.execPath, [CHECKER, '--json', '.'], {
-      cwd: raiz,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    })
-  } catch (e) {
-    // Exit 1 is a legitimate scoreboard: something failed, and the image has
-    // to show it. Anything else (2 invalid target, 127 a rule broke) is not a
-    // scoreboard to draw.
-    if (e.status !== 1 || !e.stdout) throw e
-    saida = e.stdout
-  }
-  const json = JSON.parse(saida)
-  return Array.isArray(json) ? json[0] : json
+/** What the program prints about this repository, colours included. */
+export function rodar(raiz = RAIZ) {
+  const { GITHUB_ACTIONS, NO_COLOR, ...env } = process.env
+  const r = spawnSync(process.execPath, [CHECKER, '--all', '.'], {
+    cwd: raiz,
+    encoding: 'utf8',
+    env: { ...env, FORCE_COLOR: '1', COLUMNS: '80' },
+    windowsHide: true,
+  })
+  // Exit 1 is a legitimate scoreboard: something failed, and the image has to show
+  // it. Anything else (2 invalid target, 127 a rule broke) is not one to draw.
+  if (r.status !== 0 && r.status !== 1)
+    throw new Error(`rebar-check exited ${r.status}: ${(r.stderr || r.stdout).trim()}`)
+  // The title names the folder the clone happens to be in, and an image must not change
+  // because somebody cloned into another one.
+  const titulo = r.stdout.indexOf('·')
+  return r.stdout.slice(0, titulo) + r.stdout.slice(titulo).replace(basename(raiz), 'rebar')
 }
 
-/** Pure: report in, SVG text out. Same report, same bytes. */
-export function desenhar(a) {
-  const { det, heuVisiveis, nota: n } = placar(a)
-  const linhas = []
-  let y = 62
-  let maior = `rebar-check · ${a.nome}`.length
+/** Pure: what was printed in, SVG text out. */
+export const desenhar = (saida) =>
+  desenharTerminal(saida, {
+    comando: 'npx github:Navesz/rebar --all .',
+    titulo: 'rebar-check on the rebar repository itself',
+    nota:
+      'Generated by `node tooling/scoreboard.mjs` from what the program printed. Do not edit by ' +
+      'hand: the `scoreboard` step of the verify fails when this file is stale.',
+  })
 
-  linhas.push(
-    `  <text x="26" y="${y}" fill="${COR.cabecalho}" font-weight="600">rebar-check · ${xml(a.nome)}</text>`,
+/** The file of one drawing of the catch: `README.pt-BR.md` shows `rebar-caught.pt-BR.svg`. */
+export const nomeDoFlagrante = (idioma, formato) =>
+  `rebar-caught${formato === 'estreita' ? '-narrow' : ''}${idioma === 'en' ? '' : `.${idioma}`}.svg`
+
+const veredito = (saida) =>
+  /(?:PASS|FAIL|BROKE).*?(?= {2,}exit)/.exec(stripVTControlCharacters(saida))?.[0] ?? '?'
+
+/** Every picture this file answers for, drawn now: `[{ arquivo, svg }]`, and the score. */
+async function desenharTudo() {
+  const flagrante = await flagrar()
+  const quadros = Object.keys(IDIOMAS).flatMap((idioma) =>
+    Object.keys(FORMATOS).map((formato) => ({
+      arquivo: `${PASTA}/${nomeDoFlagrante(idioma, formato)}`,
+      svg: desenharFlagrante(flagrante, { idioma, formato }),
+    })),
   )
-
-  const regra = (x, texto, corTexto) => {
-    y += PASSO
-    const partes = [
-      `<tspan x="26" fill="${COR[x.estado]}">${MARCA[x.estado]}</tspan>`,
-      `<tspan x="52" fill="${COR.id}">${xml(x.id)}</tspan>`,
-      `<tspan x="256" fill="${corTexto}">${xml(texto)}</tspan>`,
-    ]
-    maior = Math.max(maior, 24 + texto.length)
-    return partes
-  }
-
-  for (const x of det) {
-    const titulo = x.estado === 'na' ? COR.na : COR.titulo
-    const partes = regra(x, x.titulo, titulo)
-    if (x.motivo) {
-      partes.push(`<tspan fill="${COR.motivo}" dx="12">${xml(x.motivo)}</tspan>`)
-      maior = Math.max(maior, 24 + x.titulo.length + 2 + x.motivo.length)
-    }
-    linhas.push(`  <text y="${y}">${partes.join('')}</text>`)
-  }
-
-  if (heuVisiveis.length) {
-    y += PASSO
-    const aviso = '── heuristics (they do not enter the score, they do not drop the CI)'
-    linhas.push(`  <text x="26" y="${y}" fill="${COR.na}" font-style="italic">${xml(aviso)}</text>`)
-    for (const x of heuVisiveis) {
-      const partes = regra(x, x.motivo || '', COR.titulo)
-      linhas.push(`  <text y="${y}">${partes.join('')}</text>`)
-    }
-  }
-
-  y += 28
-  if (n.total === 0) {
-    linhas.push(
-      `  <text x="26" y="${y}" fill="${COR.na}">nothing evaluable in this repository</text>`,
-    )
-  } else {
-    const pontos = `${n.ok} of ${n.total}`
-    const resto =
-      (n.na ? `  ·  ${n.na} not applicable` : '') +
-      (heuVisiveis.length ? `  ·  ${heuVisiveis.length} warning(s)` : '')
-    const cor = n.ok === n.total ? COR.passou : COR.reprovou
-    linhas.push(
-      `  <text x="26" y="${y}" font-weight="600"><tspan fill="${cor}">${pontos}</tspan><tspan fill="${COR.forte}">${xml(resto)}</tspan></text>`,
-    )
-  }
-  if (n.quebrou) {
-    y += PASSO
-    linhas.push(
-      `  <text x="26" y="${y}" fill="${COR.quebrou}">⚠ ${n.quebrou} rule(s) BROKE — defect of rebar-check, outside the score</text>`,
-    )
-  }
-
-  const largura = Math.max(LARGURA_MINIMA, Math.ceil(52 + maior * PX_POR_CARACTERE))
-  const altura = y + 42
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}" viewBox="0 0 ${largura} ${altura}" role="img" aria-label="rebar-check output on the rebar repository itself">`,
-    '  <title>rebar-check on the rebar repository itself</title>',
-    '  <!-- Generated by `node tooling/scoreboard.mjs` from the real run. Do not edit by hand: the `scoreboard` step of the verify fails when this file is stale. -->',
-    '',
-    `  <rect x="0.75" y="0.75" width="${largura - 1.5}" height="${altura - 1.5}" rx="14" fill="${COR.fundo}" stroke="${COR.borda}" stroke-width="1.5"/>`,
-    '',
-    '  <!-- Window chrome, so the image reads as a terminal at a glance -->',
-    `  <circle cx="28" cy="26" r="6" fill="${COR.reprovou}"/>`,
-    `  <circle cx="50" cy="26" r="6" fill="${COR.quebrou}"/>`,
-    `  <circle cx="72" cy="26" r="6" fill="${COR.passou}"/>`,
-    `  <text x="96" y="31" font-family="${FONTE}" font-size="13" fill="${COR.na}">npx github:Navesz/rebar .</text>`,
-    `  <line x1="1" y1="44" x2="${largura - 1}" y2="44" stroke="${COR.borda}" stroke-width="1.5"/>`,
-    '',
-    `  <g font-family="${FONTE}" font-size="14" xml:space="preserve">`,
-    ...linhas,
-    '  </g>',
-    '</svg>',
-    '',
-  ].join('\n')
+  const saida = rodar()
+  quadros.push({ arquivo: `${PASTA}/rebar-scoreboard.svg`, svg: desenhar(saida) })
+  return { quadros, resumo: veredito(saida) }
 }
 
-function principal(args) {
+function noDisco(arquivo) {
+  try {
+    return readFileSync(join(RAIZ, arquivo), 'utf8').replace(/\r\n/g, '\n')
+  } catch {
+    return null
+  }
+}
+
+async function principal(args) {
   if (args.some((x) => x !== '--verificar')) {
     console.error('usage: node tooling/scoreboard.mjs [--verificar]')
     return 2
   }
-  const a = relatorio()
-  if (a.erro) {
-    console.error(`scoreboard: rebar-check could not evaluate this repository: ${a.erro}`)
-    return 2
-  }
-  const novo = desenhar(a)
-  const { nota: n } = placar(a)
-  const resumo = `${n.ok} of ${n.total} · ${n.na} not applicable`
-  let atual = null
-  try {
-    atual = readFileSync(DESTINO, 'utf8').replace(/\r\n/g, '\n')
-  } catch {
-    /* absent: the write below creates it, the check below accuses it */
-  }
+  const { quadros, resumo } = await desenharTudo()
+  const velhos = quadros
+    .map((q) => ({ ...q, atual: noDisco(q.arquivo) }))
+    .filter((q) => q.atual !== q.svg)
 
   if (args.includes('--verificar')) {
-    if (atual === novo) {
-      console.log(`scoreboard --verificar: up to date · ${resumo}`)
-      return 0
-    }
-    console.error(
-      atual === null
-        ? 'scoreboard --verificar: docs/assets/rebar-scoreboard.svg is missing.'
-        : `scoreboard --verificar: DIVERGED. The image no longer matches the run (${resumo}).`,
-    )
-    return 1
-  }
-
-  if (atual === novo) {
-    console.log(`scoreboard: already up to date · ${resumo}`)
+    for (const q of velhos)
+      console.error(
+        `scoreboard --verificar: ${q.arquivo} ` +
+          (q.atual === null ? 'is missing.' : 'DIVERGED. It no longer matches the run.'),
+      )
+    if (velhos.length) return 1
+    console.log(`scoreboard --verificar: ${quadros.length} pictures up to date · ${resumo}`)
     return 0
   }
-  writeFileSync(DESTINO, novo, 'utf8')
-  console.log(`scoreboard: wrote docs/assets/rebar-scoreboard.svg · ${resumo}`)
+
+  for (const q of velhos) writeFileSync(join(RAIZ, q.arquivo), q.svg, 'utf8')
+  console.log(
+    velhos.length
+      ? `scoreboard: wrote ${velhos.map((q) => q.arquivo).join(', ')} · ${resumo}`
+      : `scoreboard: already up to date · ${resumo}`,
+  )
   return 0
 }
 
@@ -215,5 +135,11 @@ const ehCli = () => {
 }
 
 if (process.argv[1] && ehCli()) {
-  process.exitCode = principal(process.argv.slice(2))
+  try {
+    process.exitCode = await principal(process.argv.slice(2))
+  } catch (e) {
+    // A run nobody could draw is a tool that broke, and never a picture that is stale.
+    console.error(`scoreboard: ${e.message}`)
+    process.exitCode = 127
+  }
 }

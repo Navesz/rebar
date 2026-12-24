@@ -1,0 +1,4 @@
+{
+  "rule": "env-example",
+  "why": "Measured on 2026-12-24 on anthropics/claude-code-action: 101 variables accused, most of them mapped by its own action.yml, `NAME: ${{ inputs.name }}`, to the code the action runs. The repository hands them over, so there is nothing for a person to fill in. The two trees read the same variable. On the fail side it is a workflow that sets it, for a test in CI, and that says nothing about who sets it on a laptop: exempting every YAML `env:` would release DATABASE_URL in every web project whose CI has a database."
+}

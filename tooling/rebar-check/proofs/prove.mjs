@@ -128,7 +128,7 @@
 
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { availableParallelism, cpus, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1012,7 +1012,12 @@ async function rodarRegra(id, dir) {
   // SEM_IGNORE_GLOBAL here too: the checker runs its own git, and a rule that
   // asks git what is ignored would otherwise answer with the developer's global
   // ignore file instead of the fixture's.
-  const r = await rodar(process.execPath, [INDEX, `--rule=${id}`, '--heuristics', '--json', dir], {
+  //
+  // The SARIF comes out beside it, from the same run: it is the findings as data, and a
+  // rule that failed and recorded none is one the report cannot place. See `semAchado`.
+  const sarif = `${dir}.sarif`
+  const argumentos = [`--rule=${id}`, '--heuristics', '--json', `--sarif-file=${sarif}`, dir]
+  const r = await rodar(process.execPath, [INDEX, ...argumentos], {
     env: {
       ...process.env,
       GIT_CONFIG_GLOBAL: SEM_CONFIG,
@@ -1022,8 +1027,23 @@ async function rodarRegra(id, dir) {
     },
   })
   if (r.erro) throw new Error(`could not run index.mjs: ${r.erro.message}`)
-  return { codigo: r.codigo, stdout: r.stdout || '', stderr: (r.stderr || '').trim() }
+  let achados = null
+  try {
+    achados = JSON.parse(await readFile(sarif, 'utf8')).runs[0].results
+    await rm(sarif, { force: true })
+  } catch {
+    // A checker that wrote none: `prove-gerados.mjs` runs this file on one that answers
+    // a verdict and nothing else. `prove-report.mjs` holds that both rulers write it.
+  }
+  return { codigo: r.codigo, stdout: r.stdout || '', stderr: (r.stderr || '').trim(), achados }
 }
+
+/**
+ * Whether a rule spoke and left no finding of its own. The report then shows the rule's
+ * whole sentence as one finding, and the SARIF says so in `recorded`.
+ */
+const semAchado = (falou, achados) =>
+  falou && achados !== null && !achados.some((a) => a.properties?.recorded !== false)
 
 const primeiraLinha = (t) => t.split('\n').filter((l) => l.trim())[0] || ''
 
@@ -1038,7 +1058,7 @@ const primeiraLinha = (t) => t.split('\n').filter((l) => l.trim())[0] || ''
  * byte in stderr, and stdout that is not JSON.
  */
 function observar(exec) {
-  const { codigo, stdout, stderr } = exec
+  const { codigo, stdout, stderr, achados } = exec
   if (codigo === 2)
     return { estado: 'malformada', detalhe: 'exit 2 — invalid target or wrong invocation' }
   if (codigo === null) return { estado: 'quebrou', detalhe: 'the process died by signal' }
@@ -1067,6 +1087,11 @@ function observar(exec) {
   const { estado, motivo } = res[0]
   if (typeof estado !== 'string') return { estado: 'quebrou', detalhe: 'result without "estado"' }
   if (estado === 'quebrou') return { estado: 'quebrou', detalhe: `the rule THREW: ${motivo}` }
+  if (semAchado(estado === 'reprovou' || Boolean(res[0].nota), achados))
+    return {
+      estado: 'quebrou',
+      detalhe: `it recorded no finding for the report, only the sentence: ${motivo ?? res[0].nota}`,
+    }
 
   // It also locks the exit code CONTRACT, which was the only thing the old format
   // checked and which the new one would lose sight of if it only looked at the

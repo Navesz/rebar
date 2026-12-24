@@ -158,7 +158,7 @@ describe('the `blocos` step', { concurrency: 7 }, () => {
 
 // ──────────────────────────────────────── the `mcp` step — freshness gate
 //
-// Objective nº 5 of ESTADO.md: "manter o MCP vivo — regra mudou, MCP se
+// Objective nº 5 of docs/ESTADO.md: "manter o MCP vivo — regra mudou, MCP se
 // regenera, e o portão reprova se estiver velho" [keep the MCP alive — a rule
 // changed, the MCP regenerates itself, and the gate fails if it is stale]. The
 // defect it kills is the one the owner lived through at prior-app and at another-app:
@@ -267,6 +267,7 @@ async function comMcpMutado(mutar) {
     // dies with ERR_MODULE_NOT_FOUND -- which the test would read as "the
     // artifact is stale", pointing at the wrong place.
     await copiarSem(join(RAIZ, 'tooling', 'security'), join(tmp, 'tooling', 'security'), 'proofs')
+    await copiarSem(join(RAIZ, 'tooling', 'report'), join(tmp, 'tooling', 'report'), 'proofs')
     await cp(join(RAIZ, 'package.json'), join(tmp, 'package.json'))
 
     await mutar({
@@ -396,16 +397,16 @@ const MEDIDOR = 'tooling/numbers.mjs'
  *
  * The marker ids and the `0 de 0` value are the meter's own shape, not prose:
  * the meter rewrites that value, and one test needs the `rules.deterministicas`
- * marker to keep starting its line.
+ * marker to keep a space before it.
  */
 const SEMENTE = [
   '# proof root',
   '',
-  'Rules: <!--n rules.total-->0<!--/n--> · deterministic',
-  '<!--n rules.deterministicas-->0<!--/n--> · heuristic <!--n rules.heuristicas-->0<!--/n-->.',
+  'Rules: <!--n rules.total-->0<!--/n-->, of them',
+  'deterministic <!--n rules.deterministicas-->0<!--/n--> · heuristic <!--n rules.heuristicas-->0<!--/n-->.',
   '',
-  'The gate has <!--n verify.passos-->0<!--/n--> steps, and `mcp` is the',
-  '<!--n verify.posicao.mcp-->0 de 0<!--/n-->.',
+  'The gate has <!--n verify.passos-->0<!--/n--> steps, and `mcp` is',
+  'the <!--n verify.posicao.mcp-->0 de 0<!--/n-->.',
   '',
 ].join('\n')
 
@@ -460,6 +461,7 @@ async function montarRaizDoMedidor(dir, documento) {
     'proofs',
   )
   await copiarSem(join(RAIZ, 'tooling', 'security'), join(dir, 'tooling', 'security'), 'proofs')
+  await copiarSem(join(RAIZ, 'tooling', 'report'), join(dir, 'tooling', 'report'), 'proofs')
   await cp(join(RAIZ, 'verify.config.mjs'), join(dir, 'verify.config.mjs'))
   await cp(join(RAIZ, 'package.json'), join(dir, 'package.json'))
   await writeFile(join(dir, 'README.md'), documento, 'utf8')
@@ -647,7 +649,7 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
   //
   //   1. the loop `for (const m of texto.matchAll(ABERTURA))`
   //   2. the recursion of `documentos()` into a subfolder
-  //   3. `abreParagrafo`
+  //   3. `abreBloco`
   //
   // All three are defects of FORM, not of value, and that is why they escaped: the
   // proofs that existed touched the NUMBER, and crooked form changes no number —
@@ -657,7 +659,7 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
     // The pair does not match, so the marker vanishes from `matchAll(MARCADOR)` —
     // and with it vanishes the check of the number it fences, with nothing changing
     // on screen. The marker goes in the MIDDLE of the line on purpose: glued to the
-    // start it would also trip `abreParagrafo`, and the test would pass by the wrong
+    // start it would also trip `abreBloco`, and the test would pass by the wrong
     // defect.
     const r = await comNumeros(async ({ ler, escrever }) => {
       const t = await ler('README.md')
@@ -688,21 +690,23 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
     assert.match(r.saida, /PROFUNDO\.md/, 'failing without naming the subfolder file helps nobody')
   })
 
-  test('FAILS · marker that OPENS a paragraph', async () => {
-    // In CommonMark, an HTML comment at column 0 that STARTS a block becomes a raw
-    // HTML block, and the rest of the line comes out literal for whoever reads it on
-    // GitHub. The mutation invents no marker: it only puts a blank line before a
-    // marker that already starts the line in the seed — the value stays up to date,
-    // so the only thing that can fail here is the render defect.
-    const r = await comNumeros(async ({ ler, escrever }) => {
-      const t = await ler('README.md')
-      const alvo = '<!--n rules.deterministicas-->'
-      assert.ok(t.includes(`\n${alvo}`), 'the seed lost the marker that starts a line')
-      await escrever('README.md', t.replace(`\n${alvo}`, `\n\n${alvo}`))
-    })
-    assert.notEqual(r.codigo, 0, 'marker opening a paragraph passed clean, and it breaks render')
-    // The METER prints this in Portuguese: the regex stays as it is.
-    assert.match(r.saida, /ABRE parágrafo/)
+  test('FAILS · marker that STARTS a line, in a paragraph or not', async () => {
+    // In CommonMark, a line that starts with an HTML comment is a raw HTML block, and
+    // the rest of it comes out literal for whoever reads it on GitHub. The mutation
+    // invents no marker: it only breaks the line before one that is in the seed — the
+    // value stays up to date, so the only thing that can fail here is the render
+    // defect. The first of them went through this gate until 2026-12-24, on the belief
+    // that a comment does not interrupt a paragraph.
+    const alvo = ' <!--n rules.deterministicas-->'
+    for (const antes of ['\n', '\n\n', '\n  ', '\n- ', '\n> ']) {
+      const r = await comNumeros(async ({ ler, escrever }) => {
+        const t = await ler('README.md')
+        assert.ok(t.includes(alvo), 'the seed lost the marker with a space before it')
+        await escrever('README.md', t.replace(alvo, `${antes}${alvo.trim()}`))
+      })
+      assert.notEqual(r.codigo, 0, `a marker after ${JSON.stringify(antes)} passed clean`)
+      assert.match(r.saida, /README\.md:\d+: marker STARTS the line/)
+    }
   })
 
   test('FAILS · marker INSIDE a link destination', async () => {
@@ -736,17 +740,194 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
     // source — otherwise the badge is a second source that ages, and this one
     // already did: it said 23 while the MCP served 26. So it is derived by the
     // SHAPE of the shields.io URL instead, which renders and still cannot age.
-    const r = await comNumeros(async ({ ler, escrever }) => {
-      const t = await ler('README.md')
+    const r = await comNumeros(async ({ escrever }) => {
       await escrever(
-        'README.md',
-        `${t}\n\n[![Rules](https://img.shields.io/badge/rules-99-blue)](#x)\n`,
+        'docs/HOW-IT-WORKS.md',
+        '# page\n\n[![Rules](https://img.shields.io/badge/rules-99-blue)](#x)\n',
       )
     })
     assert.notEqual(r.codigo, 0, 'a badge showing 99 rules passed clean')
     assert.match(r.saida, /rules\.all/)
     assert.match(r.saida, /99/)
   })
+})
+
+// ──────────────────────────────── the `links` step — nothing points at nothing
+//
+// A README leads somewhere by a link, by a picture and by a heading, and each of them was
+// out of sight here once: `![…]()` and HTML were skipped, a badge gave its picture and not
+// the link around it, and an anchor was cut off before the file was looked for.
+
+test('the `links` step · FAILS on a link, a picture and an anchor that lead nowhere', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'rebar-links-'))
+  try {
+    const escrever = async (rel, texto) => {
+      await mkdir(dirname(join(tmp, rel)), { recursive: true })
+      await writeFile(join(tmp, rel), texto, 'utf8')
+    }
+    const rodar = () => {
+      assert.equal(spawnSync('git', ['-C', tmp, 'add', '-A'], { windowsHide: true }).status, 0)
+      const r = spawnSync(process.execPath, [join(RAIZ, 'tooling/links/check-links.mjs')], {
+        cwd: tmp,
+        encoding: 'utf8',
+        windowsHide: true,
+      })
+      return { codigo: r.status, saida: `${r.stdout ?? ''}${r.stderr ?? ''}` }
+    }
+    const leitor = (pagina) =>
+      [
+        '# Início e fim',
+        '[there](docs/page.md) · [a rule](docs/page.md#hidden-unicode) · [up](#início-e-fim)',
+        '![picture](docs/a.svg)',
+        '[![badge](https://img.shields.io/x-1-y)](docs/page.md)',
+        '<source media="(max-width: 700px)" srcset="docs/a.svg, docs/b.svg 2x">',
+        '<img src="docs/b.svg" alt="">',
+        '`[code](nowhere.md)` · [mail](mailto:a@b.invalid) · [site](https://b.invalid/x#y)',
+        '```md',
+        '[fence](nowhere.md)',
+        '```',
+        '[again](docs/page.md#hidden-unicode-1)',
+      ]
+        .join('\n')
+        .replaceAll('docs/page.md', pagina)
+    assert.equal(spawnSync('git', ['init', '-q', tmp], { windowsHide: true }).status, 0)
+    await escrever('docs/a.svg', '<svg/>')
+    await escrever('docs/b.svg', '<svg/>')
+    await escrever('docs/page.md', '## `hidden-unicode`\n\n## hidden-unicode\n')
+    await escrever('README.md', leitor('docs/page.md'))
+    const boa = rodar()
+    assert.equal(boa.codigo, 0, boa.saida)
+
+    // Each defect alone, by moving one thing the page points at.
+    const achados = async () => {
+      const r = rodar()
+      assert.equal(r.codigo, 1, `it passed clean:\n${r.saida}`)
+      return [...r.saida.matchAll(/README\.md:(\d+) {2}(.+)/g)].map((m) => `${m[1]} ${m[2]}`)
+    }
+    await escrever('docs/page.md', '## `hidden-unicode`\n')
+    assert.deepEqual(await achados(), [
+      '11 no heading has this anchor: docs/page.md#hidden-unicode-1',
+    ])
+    await escrever('docs/page.md', '## `hidden-unicode`\n\n## hidden-unicode\n')
+    await rm(join(tmp, 'docs/a.svg'))
+    assert.deepEqual(await achados(), [
+      '3 target does not exist: docs/a.svg',
+      '5 target does not exist: docs/a.svg',
+    ])
+    await escrever('docs/a.svg', '<svg/>')
+    await rm(join(tmp, 'docs/b.svg'))
+    assert.deepEqual(await achados(), [
+      '5 target does not exist: docs/b.svg',
+      '6 target does not exist: docs/b.svg',
+    ])
+    await escrever('docs/b.svg', '<svg/>')
+    await escrever('README.md', leitor('docs/moved.md'))
+    assert.deepEqual(
+      (await achados()).map((l) => l.replace(' target does not exist: docs/moved.md', '')),
+      ['2', '2#hidden-unicode', '4', '11#hidden-unicode-1'],
+    )
+
+    // A translation is held to the parts of its original, and to nothing of its words.
+    await escrever('README.md', leitor('docs/page.md'))
+    const corpo = (...itens) =>
+      ['# A', 'x [y](docs/b.svg) · [z](docs/a.svg)', ...itens, ''].join('\n')
+    await escrever('GUIDE.md', corpo('## B', '- one', '- two', '| a | b |'))
+    await escrever(
+      'GUIDE.es.md',
+      corpo('## C', '- uno', '- dos', '| c | d |').replace(/(\[y.*\)) · (\[z.*\))/, '$2 y $1'),
+    )
+    const igual = rodar()
+    assert.equal(igual.codigo, 0, igual.saida)
+    for (const [itens, esperado] of [
+      [
+        ['## C', '- uno', '| c | d |'],
+        /GUIDE\.es\.md:3 .*GUIDE\.md:3: only in GUIDE\.md, list item/,
+      ],
+      [['## C', '- uno', '- dos', '- tres', '| c | d |'], /only here, list item/],
+      [['## C', '- uno', '- [dos](README.md)', '| c | d |'], /only here, link to README\.md/],
+      [['- uno', '- dos', '| c | d |'], /only here, list item, list item, table row/],
+      [['## C', '- uno', '- dos', '| c | d |', '## D'], /only here, heading of level 2/],
+    ]) {
+      await escrever('GUIDE.es.md', corpo(...itens))
+      const r = rodar()
+      assert.equal(r.codigo, 1, `an uneven translation passed clean: ${itens}`)
+      assert.match(r.saida, esperado)
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
+// ──────────────────────────── the `scoreboard` step — the pictures are of a run
+//
+// The README opens with a picture of an attack being caught, and says it was drawn from a
+// run. The sentence is worth what this step catches: a file edited by hand, a file nobody
+// regenerated, a file that is gone. The three are planted together because each run of the
+// tool starts both rulers.
+
+test('the `scoreboard` step · FAILS and names each picture that is stale or missing', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'rebar-quadros-'))
+  try {
+    for (const nome of ['rebar-check', 'security', 'report'])
+      await copiarSem(join(RAIZ, 'tooling', nome), join(tmp, 'tooling', nome), 'proofs')
+    for (const rel of [
+      'package.json',
+      'new/gate/arquivos/mcp.json',
+      'tooling/scoreboard.mjs',
+      'tooling/caught.mjs',
+      'tooling/secret/scan-secret.mjs',
+    ])
+      await cp(join(RAIZ, rel), join(tmp, rel))
+    const assets = join(tmp, 'docs', 'assets')
+    await mkdir(assets, { recursive: true })
+    // rebar-check judges a repository, and this one only has to be the same twice.
+    for (const args of [
+      ['init', '-q'],
+      ['add', '-A'],
+    ])
+      assert.equal(spawnSync('git', ['-C', tmp, ...args], { windowsHide: true }).status, 0)
+    const rodar = (...args) => {
+      const r = spawnSync(process.execPath, ['tooling/scoreboard.mjs', ...args], {
+        cwd: tmp,
+        encoding: 'utf8',
+        windowsHide: true,
+      })
+      return { codigo: r.status, saida: `${r.stdout ?? ''}${r.stderr ?? ''}` }
+    }
+
+    assert.equal(rodar().codigo, 0)
+    const nova = rodar('--verificar')
+    assert.equal(nova.codigo, 0, `a picture drawn just now is stale:\n${nova.saida}`)
+    // The catch does not depend on this tree, so the committed one has to be the same.
+    assert.equal(
+      await readFile(join(assets, 'rebar-caught.svg'), 'utf8'),
+      (await readFile(join(RAIZ, 'docs/assets/rebar-caught.svg'), 'utf8')).replace(/\r\n/g, '\n'),
+    )
+
+    const trocar = async (nome, de, para) => {
+      const texto = await readFile(join(assets, nome), 'utf8')
+      assert.ok(texto.includes(de), `${nome} does not say "${de}"`)
+      await writeFile(join(assets, nome), texto.replace(de, para), 'utf8')
+    }
+    await trocar('rebar-caught.svg', '4 failed', '5 failed')
+    await rm(join(assets, 'rebar-caught-narrow.es.svg'))
+    await trocar('rebar-scoreboard.svg', 'exit ', 'exit 9')
+    const velha = rodar('--verificar')
+    assert.equal(velha.codigo, 1, `three wrong pictures passed clean:\n${velha.saida}`)
+    assert.deepEqual(
+      velha.saida
+        .trim()
+        .split('\n')
+        .map((l) => /docs\/assets\/(\S+) (is missing|DIVERGED)/.exec(l)?.slice(1).join(' ')),
+      [
+        'rebar-caught.svg DIVERGED',
+        'rebar-caught-narrow.es.svg is missing',
+        'rebar-scoreboard.svg DIVERGED',
+      ],
+    )
+  } finally {
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
 })
 
 // ──────────────────────────────── the `sintaxe` step — "is the code code?"
@@ -948,16 +1129,21 @@ const PASSOS_ESPERADOS = [
   'secret-proofs',
   'steps',
   'strip',
+  'cli',
+  'report',
+  'corpus',
   'proofs',
   'generator-map',
   'site-paths',
   'remote-gate',
   'chain',
   'generator-identity',
+  'package',
   'mcp-template',
   'security',
   'security-table',
   'security-injection',
+  'security-web',
   'security-self',
   'self',
 ]

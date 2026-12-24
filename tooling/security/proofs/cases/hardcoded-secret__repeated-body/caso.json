@@ -1,0 +1,20 @@
+{
+  "rule": "hardcoded-secret",
+  "why": "Measured on anthropics/claude-code-action at d5bb3f4: five comments of src/github/utils/sanitizer.ts draw each GitHub token format the way GitHub does, a prefix and 36 times the letter X, and the rule told the project to rotate all five. The word xxx was already an exemption, between word boundaries, and an underscore is a word character, so it could never match right after `ghp_`. The pass side is that comment. The fail side is the same comment with a body of real shape. The exemption reads the body and asks for ONE character repeated to the end: whoever loosens it to \"has a run of X\" releases a real token that happens to hold one.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": "src/sanitizer.ts",
+        "base64": "Ly8gR2l0SHViIFBlcnNvbmFsIEFjY2VzcyBUb2tlbnMgKGNsYXNzaWMpOiBnaHBfWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYICg0MCBjaGFycykKZXhwb3J0IGNvbnN0IG4gPSA0MAo="
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": "src/sanitizer.ts",
+        "base64": "Ly8gR2l0SHViIFBlcnNvbmFsIEFjY2VzcyBUb2tlbnMgKGNsYXNzaWMpOiBnaHBfQjRjNUQ2ZTdGOGc5SDBpMUoyazNMNG01TjZvN1A4cTlSMHMxICg0MCBjaGFycykKZXhwb3J0IGNvbnN0IG4gPSA0MAo="
+      }
+    ]
+  }
+}

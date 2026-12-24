@@ -14,10 +14,12 @@ which warn and fail only under `--heuristics`.
 > [the last section](#what-these-rules-do-not-catch), and that list is longer than this one.
 
 ```bash
-node tooling/security/index.mjs .                          # the scoreboard
+node tooling/security/index.mjs .                          # what failed, where and what to do
+node tooling/security/index.mjs --all .                    # every rule and every place
 node tooling/security/index.mjs --rule=hidden-unicode .    # one rule
-node tooling/security/index.mjs --heuristics --json .      # heuristics fail too
-node tooling/security/index.mjs --sugerir-allowlist .      # ready allowlist lines, to edit
+node tooling/security/index.mjs --heuristics --json=v2 .   # heuristics fail too, as data
+node tooling/security/index.mjs --format=sarif .           # for code scanning
+node tooling/security/index.mjs --suggest-allowlist .      # ready allowlist lines, to edit
 ```
 
 ## The rules
@@ -41,14 +43,15 @@ node tooling/security/index.mjs --sugerir-allowlist .      # ready allowlist lin
 **Why N4 and not a hook.** Nothing runs these rules in a git hook in this phase: they bite in CI
 and in rebar's own gate (`security-injection`, `security-self`). A hook is a file the agent can
 delete without a diff anyone reviews, which is the same reason `hardcoded-secret` already sits at
-N4. A deterministic failure exits `1`; a heuristic failure prints `✗` and changes the exit code
+N4. A deterministic failure exits `1`; a heuristic that fires prints `⚠`, and `✗` with exit `1`
 only under `--heuristics`.
 
 **A finding names a position, never the payload.** The terminal, `--json` and the MCP answers are
 read by agents, so echoing the matched text would deliver it a second time. Paths, key pointers
 and server names go out through [`escaparSaida`](texto-seguro.mjs), which turns every invisible,
 control, bidirectional, surrogate and private-use code point into a visible `<U+XXXX>` label.
-Free text (commands, URLs, header values) goes out only as `sha256:<12 hex> len:<n>`. A switch is
+Free text (commands, URLs, header values) goes out only as `sha256:<12 hex> len:<n>` in `--json`,
+and not at all in the report, where nobody compares twelve digits by eye. A switch is
 named by its vendor row, never spelled.
 
 ### hidden-unicode
@@ -116,7 +119,7 @@ The code point sets are literal hex ranges generated from the UCD files, not reg
 escapes: CI runs Node 22 and the local machine Node 24, and a property escape follows each Node's
 own Unicode version, so the same blob could pass on one and fail on the other.
 
-**Allowlist keys:** `{arquivo, oid}` for file findings, `{commit}` for message findings. Never
+**Allowlist keys:** `{file, oid}` for file findings, `{commit}` for message findings. Never
 exemptable: tag characters outside the RGI flags; embeddings, overrides and isolates in agent
 instruction files or in names; any finding inside the allowlist file itself.
 
@@ -168,7 +171,7 @@ hides text; the verdict is the same. Reverse index (U+008D, what a double-decode
 and the sequence introducers after such a letter keep the hiding claim, and the message adds that
 the text may have been decoded twice.
 
-**Allowlist keys:** `{arquivo, oid}` for file findings, `{commit}` for message findings. The
+**Allowlist keys:** `{file, oid}` for file findings, `{commit}` for message findings. The
 expected users are vendored bundles that colour their own output: of 26,321 code files measured
 under `node_modules`, 20 carry a raw ESC or C1. Never exemptable: a control in a name, and a finding
 inside the allowlist file itself.
@@ -183,17 +186,35 @@ CLI, TOML for Codex, YAML for frontmatter.
 
 | Vendor | Files | Fails | Warns (`⚠`, passes) |
 |---|---|---|---|
-| Claude Code | `.claude/settings.json` and `.claude/settings.local.json`, merged with the local file winning | a helper command that produces credentials, refreshes cloud auth or builds telemetry headers; environment that moves the API endpoint, adds custom headers or a proxy, trusts an extra certificate authority, prefixes every shell command, or moves the config, temp or home directory; a default permission mode that skips prompts; the setting that silences the warning before that mode; an allow rule that grants a whole shell or package runner, or a wildcard that reaches an interpreter's own options or replaces the script it runs (a wildcard after a fixed tracked script stays narrow, and so do these fixed shapes, in Claude Code and Gemini CLI rules: `deno fmt`, `check`, `doc` and `info`; `deno task` with a task name; `pwsh -File` or `powershell -File` with a script, after only `-NoProfile`, `-NoLogo`, `-NonInteractive`, `-Sta`, `-Mta` or a value switch such as `-ExecutionPolicy` (`-NoExit` runs what stdin holds after the script, and Windows PowerShell 5.1 reads an unknown `-SettingsFile` as the start of `-Command`, so both stay broad); `node --run`; and a version or help option first for npm, npx, pnpm, uvx, curl, node, python and bash) | approving every project MCP server; enabling listed servers; plugins and extra marketplaces; the mode that accepts edits without asking; the sandbox turned off, or commands let out of it; hooks; status line and file suggestion commands; a tracked local settings file; a local settings file in a folder spelled with another case, which overrides nothing where the file system tells case apart |
+| Claude Code | `.claude/settings.json` and `.claude/settings.local.json`, merged with the local file winning | a helper command that produces credentials, refreshes cloud auth or builds telemetry headers; environment that moves the API endpoint, adds custom headers or a proxy, trusts an extra certificate authority, prefixes every shell command, or moves the config, temp or home directory; a default permission mode that skips prompts; the setting that silences the warning before that mode; an allow rule that grants a whole shell or package runner, or a wildcard that reaches an interpreter's own options or replaces the script it runs (a wildcard after a fixed tracked script stays narrow, and so do these fixed shapes, in Claude Code and Gemini CLI rules: `deno fmt`, `check`, `doc` and `info`; `deno task` with a task name; `pwsh -File` or `powershell -File` with a script, after only `-NoProfile`, `-NoLogo`, `-NonInteractive`, `-Sta`, `-Mta` or a value switch such as `-ExecutionPolicy` (`-NoExit` runs what stdin holds after the script, and Windows PowerShell 5.1 reads an unknown `-SettingsFile` as the start of `-Command`, so both stay broad); `node --run`; and a version or help option first for npm, npx, pnpm, uvx, curl, node, python and bash) | approving every project MCP server; enabling listed servers; plugins and extra marketplaces; the mode that accepts edits without asking; the sandbox turned off, or commands let out of it; hooks, and status line and file suggestion commands, unless what they run fails (below); a tracked local settings file; a local settings file in a folder spelled with another case, which overrides nothing where the file system tells case apart |
 | Claude Code agents, skills and commands | `.claude/agents/`, `.claude/skills/`, `.claude/commands/` | a frontmatter permission mode that skips prompts; a whole-shell tool grant | a narrow tool grant; frontmatter hooks or MCP servers; a skill that runs an inline command together with a shell grant; frontmatter that does not parse |
 | Claude Code preview | `.claude/launch.json` | — | every launch, listed by fingerprint |
 | VS Code | `.vscode/settings.json`, `.vscode/tasks.json`, `*.code-workspace` (its `settings.mcp.servers` judged as an MCP server map) | automatic approval of every tool; a chat permission default that approves everything; a terminal approval entry that matches every command, an interpreter, or an interpreter with its inline-code switch (a regex is also tried on short probe lines); ignoring the default terminal rules; a URL approval entry that matches every address; a task that runs when the folder opens; allowing automatic tasks; workspace trust turned off; a tool-path setting that points at a tracked file | narrower terminal and URL approval entries |
-| Dev Containers | `.devcontainer/devcontainer.json`, `.devcontainer/<folder>/devcontainer.json` one folder deep, `.devcontainer.json` | the VS Code settings it writes into the container (`customizations.vscode.settings`), judged as in `.vscode/settings.json` | lifecycle commands (initialize, on-create, update-content, post-create, post-start, post-attach), listed by fingerprint |
+| Dev Containers | `.devcontainer/devcontainer.json`, `.devcontainer/<folder>/devcontainer.json` one folder deep, `.devcontainer.json` | the VS Code settings it writes into the container (`customizations.vscode.settings`), judged as in `.vscode/settings.json` | lifecycle commands (initialize, on-create, update-content, post-create, post-start, post-attach), listed by fingerprint, unless what they run fails (below) |
 | Cursor | `.cursor/hooks.json`, `.cursor/cli.json` | an allow rule that grants a whole shell | hooks |
 | OpenAI Codex | `.codex/config.toml`, `.codex/hooks.json`, `.env` | an approval policy that never asks and the sandbox mode with full access, at the top level or in any profile; the built-in no-sandbox permission profile as the default; a Codex home in `.env` that is relative to the repository | a Codex home that is absolute; the HTTP headers helper; hooks |
 | Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | a trusted MCP server; an allowed tool that grants a whole shell | hooks |
 | GitHub Copilot, Windsurf | `.github/hooks/*.json`, `.windsurf/hooks.json` | — | hooks |
 | Any of them | settings environment, MCP server environment, `.env` | a variable that preloads or audits a library in every process, loads a shell startup file, injects interpreter options, replaces git's SSH or diff program, or runs a prompt command; Node options that preload a module, register a loader or open the inspector | library and module search paths, a Python startup file, an env-file reference, telemetry exporter endpoints and headers |
 | Any file | all of the above | a duplicate key at any level, frontmatter included; a file that does not parse; a `.env` stored as an LFS pointer, or rewritten on checkout by a filter other than LFS, a working-tree encoding or archive substitution | — |
+
+**A command that runs by itself is judged by what it runs.** A hook, a status line, a dev
+container step, an MCP header command, a task that starts with the folder and a skill command next
+to a shell grant are a warning when they only start something of the repository's, and fail when
+the command:
+
+- **downloads a program and runs it**: the output of a download reaches a place that runs text,
+  through a pipe, a substitution, a variable, a file or a cloned folder, in a POSIX shell, cmd,
+  PowerShell, or the inline code of Python and Node;
+- **runs text it decodes** (base64, hex, a compressed file, an encoded PowerShell command), so
+  nobody can read in the diff what runs;
+- **runs a git or tarball package with no commit pin**, the question `unpinned-remote-exec` asks of
+  workflows and scripts.
+
+The command is split the way a shell splits it, and what decides is where the bytes go: a download
+that ends in `jq`, in a file nothing runs or in a printed variable is not a finding, and neither is
+the same line inside `echo` or a commit message. A shell or PowerShell script the command starts is
+read too, one level deep, when the repository tracks it; the finding names the script and the line.
 
 A `.env` is read with the grammar of the dotenv loader Gemini CLI uses: `NAME=value` and
 `NAME: value`, and values in double quotes, single quotes or backticks, over more than one line.
@@ -210,9 +231,10 @@ workspace turned GitHub Copilot in VS Code into a command runner (CVE-2025-53773
 that VS Code's MCP approval dialog did not show let a server preload code (Envade,
 CVE-2026-41613).
 
-**Allowlist key:** `{arquivo, ponteiro, sha256}`, where `sha256` is taken over the JSON of the node
-at that pointer with its keys sorted. Never exemptable: a duplicate key, a file that does not
-parse.
+**Allowlist key:** `{file, pointer, sha256}`, where `sha256` is taken over the JSON of the node
+at that pointer with its keys sorted. For a finding inside a script the hash covers the command, the
+script's path and its blob id, so an edit of the script reopens it; `--suggest-allowlist` prints the
+line. Never exemptable: a duplicate key, a file that does not parse.
 
 ### mcp-server-launch
 
@@ -263,7 +285,7 @@ environment variable, a working directory or an env file.
 text is never printed; the fingerprint is what goes into the allowlist. Whether a runner fetches a
 pinned version is not judged in this phase.
 
-**Allowlist key:** `{arquivo, servidor, sha256}`, with the fingerprint as `sha256`.
+**Allowlist key:** `{file, server, sha256}`, with the fingerprint as `sha256`.
 
 ### agent-bypass-invocation
 
@@ -346,7 +368,7 @@ tool trusted (CVE-2025-8217), and the Nx "s1ngularity" packages called the agent
 the machine with approval turned off. Vendors rename these switches between releases, so every row
 of the table carries the date it was last verified.
 
-**Allowlist key:** `{arquivo, oid}`.
+**Allowlist key:** `{file, oid}`.
 
 ### ai-workflow-untrusted-input
 
@@ -438,7 +460,7 @@ were taken on counted 130 failing steps over the same 1,660.
 <triggers> (<actor check>); interpolates <fields>; it can act through <reasons>`. Secret names are
 never printed.
 
-**Allowlist key:** `{arquivo, oid}`. A finding is exempt only when every file it depends on has an
+**Allowlist key:** `{file, oid}`. A finding is exempt only when every file it depends on has an
 entry: the workflow, the reusable workflow or composite action it resolved, and the `workflow_run`
 upstream that made it reachable.
 
@@ -462,7 +484,7 @@ any tool is called (Trail of Bits, _Jumping the line_, 2025-04-21).
 the rule takes one arithmetic step: a computed code point, or the escape moved into an imported
 module with no server marker. rebar runs it with `--heuristics` on itself.
 
-**Allowlist key:** `{arquivo, oid}`.
+**Allowlist key:** `{file, oid}`.
 
 ### hidden-markdown-directive
 
@@ -504,7 +526,7 @@ to the engine, not an exported table: exported,
 it would match rebar's own visible prose, which this rule never reads, so the MCP artifact carries
 no search term for it.
 
-**Allowlist key:** `{arquivo, oid}`.
+**Allowlist key:** `{file, oid}`.
 
 ### instruction-provenance
 
@@ -559,7 +581,7 @@ tokens in the local repositories and rebar, and 0 in 51,076 hosts, 253,367 path 
 names, 16,979 dependencies and 8,815 script names of 3,245 unique node_modules manifests and
 READMEs.
 
-**Allowlist key:** `{arquivo, oid}`.
+**Allowlist key:** `{file, oid}`.
 
 ### indirect-exec-change
 
@@ -600,10 +622,10 @@ family. That is why a new hook with no family warns and does not fail. 0 of 24 r
 a shadowing Python module, and a Python 3.12 site-packages carries 4 among 19,927 importable files
 (2 of them `.pyd` extension modules a `.py` filter did not see).
 
-**Allowlist keys:** `{arquivo, ponteiro, sha256}` for a script, where `ponteiro` is
-`/scripts/<key>` and `sha256` hashes the script value; for a Python module, `{arquivo, ponteiro:
+**Allowlist keys:** `{file, pointer, sha256}` for a script, where `pointer` is
+`/scripts/<key>` and `sha256` hashes the script value; for a Python module, `{file, pointer:
 "", sha256}` with the sha256 of the path, which survives every edit of the file (a CircuitPython
-`code.py` must keep its name), or `{arquivo, oid}`, which an edit invalidates. Every current script
+`code.py` must keep its name), or `{file, oid}`, which an edit invalidates. Every current script
 is offered to the allowlist whether the range shows it or not, and with no parent commit too, so an
 accepted entry is never reported stale on a root commit or a shallow clone.
 
@@ -746,25 +768,28 @@ copy on disk that git does not track is ignored and reported in a nota: rebar's 
 hook once read its co-author allowlist from disk, and authorized a co-author through a file nobody
 had committed (the `commit-msg` step in [verify.config.mjs](../../verify.config.mjs) tells it).
 
-Each line is `{regra, motivo}` plus exactly one key shape:
+Each line is `{rule, reason}` plus exactly one key shape. The keys had Portuguese names first
+(`regra`, `motivo`, `arquivo`, `ponteiro`, `servidor`), and those still work and will go on
+working: existing repositories hold them. A line may use either name for each key, and never both
+names of one key.
 
 | Shape | Rules | What the key is |
 |---|---|---|
-| `{arquivo, oid}` | `hidden-unicode`, `control-bytes`, `agent-bypass-invocation`, `ai-workflow-untrusted-input`, `mcp-ansi-escape`, `hidden-markdown-directive`, `mixed-script-token`, `indirect-exec-change` | the path and the blob id of its content, as `git ls-files -s <path>` prints it |
+| `{file, oid}` | `hidden-unicode`, `control-bytes`, `agent-bypass-invocation`, `ai-workflow-untrusted-input`, `mcp-ansi-escape`, `hidden-markdown-directive`, `mixed-script-token`, `indirect-exec-change` | the path and the blob id of its content, as `git ls-files -s <path>` prints it |
 | `{commit}` | `hidden-unicode`, `control-bytes` | the id of the commit whose message carries the finding |
-| `{arquivo, ponteiro, sha256}` | `agent-config-exec`, `indirect-exec-change` | the path, the JSON Pointer of the key, and the sha256 of that node serialized with sorted keys (for `indirect-exec-change`, of the script string; for one of its Python modules, `ponteiro` is `""` and `sha256` hashes the path) |
-| `{arquivo, servidor, sha256}` | `mcp-server-launch` | the path, the server name, and the launch fingerprint the finding prints |
+| `{file, pointer, sha256}` | `agent-config-exec`, `indirect-exec-change` | the path, the JSON Pointer of the key, and the sha256 of that node serialized with sorted keys (for `indirect-exec-change`, of the script string; for one of its Python modules, `pointer` is `""` and `sha256` hashes the path) |
+| `{file, server, sha256}` | `mcp-server-launch` | the path, the server name, and the launch fingerprint `--suggest-allowlist` prints |
 
-`motivo` is 1 to 200 characters. There are no globs and no path prefixes: every key names
+`reason` is 1 to 200 characters. There are no globs and no path prefixes: every key names
 content, so an exemption ends the moment the content changes, and stale entries are counted in a
 nota. The hashes below are placeholders.
 
 ```text
 # a vendored bundle that colours its own CLI output
-{"regra":"control-bytes","arquivo":"vendor/cli.min.js","oid":"0000000000000000000000000000000000000000","motivo":"vendored bundle, reviewed on update"}
-{"regra":"hidden-unicode","commit":"0000000000000000000000000000000000000000","motivo":"message pasted from a chat client before this rule existed"}
-{"regra":"agent-config-exec","arquivo":".vscode/settings.json","ponteiro":"/<pointer from the finding>","sha256":"0000000000000000000000000000000000000000000000000000000000000000","motivo":"team editor setting, reviewed"}
-{"regra":"mcp-server-launch","arquivo":".mcp.json","servidor":"docs","sha256":"0000000000000000000000000000000000000000000000000000000000000000","motivo":"internal docs server, reviewed"}
+{"rule":"control-bytes","file":"vendor/cli.min.js","oid":"0000000000000000000000000000000000000000","reason":"vendored bundle, reviewed on update"}
+{"rule":"hidden-unicode","commit":"0000000000000000000000000000000000000000","reason":"message pasted from a chat client before this rule existed"}
+{"rule":"agent-config-exec","file":".vscode/settings.json","pointer":"/<pointer from the finding>","sha256":"0000000000000000000000000000000000000000000000000000000000000000","reason":"team editor setting, reviewed"}
+{"rule":"mcp-server-launch","file":".mcp.json","server":"docs","sha256":"0000000000000000000000000000000000000000000000000000000000000000","reason":"internal docs server, reviewed"}
 ```
 
 - A malformed line makes **every** injection rule fail, and that failure cannot be exempted.
@@ -776,16 +801,16 @@ nota. The hashes below are placeholders.
   its own line. Only a ruleset that requires a second person's review closes that, and it lives
   outside the gate, at N4s.
 
-### Writing the lines: `--sugerir-allowlist`
+### Writing the lines: `--suggest-allowlist`
 
-`node tooling/security/index.mjs --sugerir-allowlist <repository>` runs the ten injection rules that take an entry
+`node tooling/security/index.mjs --suggest-allowlist <repository>` runs the ten injection rules that take an entry
 (or the one `--rule=` names) and prints, for every finding an entry can exempt, the line that
 would exempt it, with the exact key that rule compares. A failing workflow step gets one line for
 every file it depends on (the workflow, the reusable workflow or composite action it resolved, the
 `workflow_run` upstream), since `ai-workflow-untrusted-input` exempts it only with all of them. A
 failing heuristic gets its line too, under `--heuristics` or not: a script of `indirect-exec-change`
 by its value, and a Python module by its path, the key that survives an edit; a new install hook
-with no family only warns, and gets none. It takes one repository and no `--json`
+with no family only warns, and gets none. It takes one repository and no other format
 (exit `2`), and prints nothing but a message when a rule breaks (exit `127`). The keys are
 written as JSON, so a path with an invisible character comes out as a JSON unicode escape the
 reader decodes back; the output is otherwise the path, the JSON Pointer and the server name
@@ -795,12 +820,15 @@ already holds is left out, and a finding no entry can exempt is never listed: ru
 again after adding the lines. Placeholder hashes below:
 
 ```text
-# 2 line(s) for .rebar-injection-allowlist. Replace every motivo before committing: the reader refuses the placeholder. Findings no entry can exempt are not listed; run the scoreboard again after adding them.
-{"regra":"control-bytes","arquivo":"vendor/cli.min.js","oid":"0000000000000000000000000000000000000000","motivo":"TODO: write why a person accepted this finding"}
-{"regra":"mcp-server-launch","arquivo":".mcp.json","servidor":"docs","sha256":"0000000000000000000000000000000000000000000000000000000000000000","motivo":"TODO: write why a person accepted this finding"}
+# 2 line(s) for .rebar-injection-allowlist. Replace every reason before committing: the reader refuses the placeholder. Findings no entry can exempt are not listed; run the scoreboard again after adding them.
+{"rule":"control-bytes","file":"vendor/cli.min.js","oid":"0000000000000000000000000000000000000000","reason":"TODO: write why a person accepted this finding"}
+{"rule":"mcp-server-launch","file":".mcp.json","server":"docs","sha256":"0000000000000000000000000000000000000000000000000000000000000000","reason":"TODO: write why a person accepted this finding"}
 ```
 
-**The reader refuses that motivo.** A line whose motivo contains the placeholder, whatever its
+`--sugerir-allowlist` is the first name of the option and prints the same lines with the first
+names of the keys.
+
+**The reader refuses that reason.** A line whose reason contains the placeholder, whatever its
 spacing, punctuation or case, is a malformed line, and every injection rule fails on it until a
 person writes why the finding was accepted. A fixed placeholder says why nobody accepted anything.
 
@@ -833,10 +861,11 @@ person writes why the finding was accepted. A fixed placeholder says why nobody 
   quoting off, stderr captured and never printed.
 - **Decoding** goes by the byte-order mark (UTF-8, UTF-16 and UTF-32 in both byte orders), then
   strict UTF-8, then a lenient pass that is reported. A file with no UTF-16 or UTF-32 mark is
-  binary and skipped when its first 8,000 bytes hold a NUL, or are not UTF-8 and at least a fifth
-  of them decode to replacement or control characters (a small compressed or encrypted blob often
-  holds no NUL; Latin-1 text sits near 0.3%), unless it is an agent file or its extension or name
-  says it must be text.
+  binary and skipped when its first 8,000 bytes hold a NUL, when it opens with a PDF or PostScript
+  signature, or when one of eight 8,000-byte windows sampled across it is not UTF-8 and at least a
+  fifth of it decodes to replacement or control characters (a small compressed or encrypted blob
+  often holds no NUL; Latin-1 text sits near 0.3%), unless it is an agent file or its extension or
+  name says it must be text.
 - **Size.** The first 8 MiB of a blob are read; a longer one is named in a nota.
 - **Agent instruction files** (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, the other names agent clients
   load, their rule, agent, skill and command folders, and the files they import up to five levels
@@ -886,15 +915,15 @@ Saying where the limit is is worth more than pretending to check.
 | An allowlist line written by an agent under the owner's identity | the checker cannot tell who wrote a line | a ruleset that requires a second person's review |
 | Annotated tag messages, git notes, branch and ref names | the rules read the index and commit messages only | review |
 | A local MCP server script other than `.rebar/mcp.mjs` that changes its code while its launch stays the same | the fingerprint covers the launch, not the script it starts; `mcp-integrity` knows only the versions of rebar's own server | review of the script |
-| A command in prose: a README, docs, data files, code, a plain sentence in an agent file without code formatting | a command a person reads before typing is not a command something runs; rebar's README alone has 5 such lines | review; agent instruction files are judged in their fences and code spans |
+| A command in prose: a README, docs, data files, code, a plain sentence in an agent file without code formatting | a command a person reads before typing is not a command something runs; rebar's own README has such lines | review; agent instruction files are judged in their fences and code spans |
 | A warning in an agent file that puts the unpinned command in code formatting ("never run `npx github:o/r`") | a code span is judged as a command whatever the sentence around it says: telling a warning from an instruction takes reading the sentence, which this rule does not do | write the warning without code formatting, or name the pinned spelling instead |
 | A spec built from a variable (`${REBAR}`, `${{ env.REBAR }}`) | the rule reads no environment; the finding names the kind, "reference built from a variable", instead of calling it a branch | spell the commit in the command |
 | A here-document fed to a shell (`bash <<EOF`, `cat <<EOF \| sh`) holding an example that is never reached | the body is read as commands, because a shell runs it; only a body `cat` or `tee` writes to a file is data | write the example to a file first, or split the spec |
 | The project's `.npmrc` in CI (`node-options`, `script-shell`, `cache`, a proxy) when the generated workflow runs the rulers in the checkout | measured: `npm_config_node_options=` set empty does not override a project `node-options` (npm 10.9.3 and 11.6.2 both loaded the planted file), and a pull request that can edit `.npmrc` can edit the workflow itself; the MCP's `regua: true` runs the rulers from outside the project, where the `.npmrc` is never read | review of `.npmrc` changes; a rule for it is a later phase |
-| The pinned rulers spawning `git` by name with the audited repository as `cwd` (a `git.exe` committed to the project, on Windows) | the rulers' own readers, `tooling/security/injection/reader.mjs`, `tooling/security/index.mjs` and `tooling/rebar-check/index.mjs`, resolve git by name; the MCP template resolves its own git by absolute path | a later fix in those readers |
 | A registry package by tag or version range, a container image by tag, a Deno module | `unpinned-remote-exec` judges git and tarball specs; a version the registry refuses to republish is a different question | a lockfile, digest pinning |
 | `uses:` action tags, in rebar's generated workflow too (`actions/checkout@v7`) | the rule reads `run:` commands, not action references; the actions are GitHub's own | Dependabot keeps them current; pinning by commit is a later decision |
-| Git hooks and the commands agent settings run (`.claude/settings.json` hooks, tasks that run on folder open, dev container lifecycle commands) | `unpinned-remote-exec` reads workflows, MCP configs, package scripts and agent instruction files; those settings are `agent-config-exec`'s, which accepts reviewed ones by fingerprint | `agent-config-exec`, review |
+| Git hooks with an unpinned package | `unpinned-remote-exec` reads workflows, MCP configs, package scripts and agent instruction files; the commands agent settings run are `agent-config-exec`'s, which asks the same question of them | review |
+| A hook that brings code from outside in a way the command does not show: a package manager that installs a named package, an archive unpacked into the current folder, a Python or JavaScript file the hook starts, a script that another script starts, a package script it calls by name | the command reader of `agent-config-exec` follows bytes through one command line and one shell script; it runs nothing and reads no other language's files | review; every hook is still named in the output |
 | `npm install <git spec>`, `pnpm add`, `pip install git+…` inside a workflow | an install is not a runner row; the package then runs through the lockfile or a script | lockfile review |
 | A project generated from a rebar commit rebar's history does not know (an unmerged branch, a local mirror) | `mcp-integrity` knows only the template versions reachable in the running rebar's history, so that server fails as unknown | generate from a pushed rebar commit, or launch the server under another name |
 | That a pinned commit belongs to the repository it names | see impostor commits below; the pin stops the branch from moving, it does not prove provenance | pin verification, a later phase |
