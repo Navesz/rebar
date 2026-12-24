@@ -2,7 +2,7 @@
 
 # É seguro abrir este repositório com um agente de IA?
 
-Clonar um repositório não o executa. Abri-lo num agente ou num editor pode: os ganchos, as tarefas e
+Clonar um repositório não o executa. Abri-lo num agente ou num editor pode: os hooks, as tarefas e
 os servidores MCP dele podem começar sozinhos, e os arquivos de instrução chegam ao modelo com tudo o
 que têm dentro, inclusive o que nenhuma tela desenha.
 
@@ -43,7 +43,7 @@ arquivos que o git rastreia e para quatro erros clássicos.
 - **[Servidores MCP que ninguém aceitou](tooling/security/README.md#mcp-server-launch).** Programas
   que o cliente iniciaria na sua máquina.
 - **[Agentes com a aprovação desligada](tooling/security/README.md#agent-bypass-invocation).**
-  Iniciados assim por um script, um gancho ou um workflow.
+  Iniciados assim por um script, um hook ou um workflow.
 - **[Ordens escondidas em Markdown](tooling/security/README.md#hidden-markdown-directive).** A página
   descarta um comentário, e o agente o lê.
 - **[Estranhos que alcançam o seu agente](tooling/security/README.md#ai-workflow-untrusted-input).**
@@ -93,7 +93,7 @@ com todas no lugar.
 
 ```bash
 npx github:Navesz/rebar .                     # o seu está no formato certo?
-npx github:Navesz/rebar new padaria-do-ze     # um site Next.js com ganchos, CI e regras dentro
+npx github:Navesz/rebar new padaria-do-ze     # um site Next.js com hooks, CI e regras dentro
 ```
 
 [Como o rebar funciona](docs/HOW-IT-WORKS.pt-BR.md) explica os dois, o portão em volta deles e a

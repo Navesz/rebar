@@ -173,7 +173,7 @@ export const IDIOMAS = {
  * report's, in units of the drawing: the narrow one loses a tenth of it on a phone.
  */
 export const FORMATOS = {
-  larga: { largura: 960, natural: 960, corpo: 17, saida: 15, margem: 32, rotulo: 24 },
+  larga: { largura: 960, natural: 1012, corpo: 17, saida: 15, margem: 32, rotulo: 24 },
   estreita: { largura: 360, natural: 560, corpo: 13.5, saida: 13, margem: 18, rotulo: 18 },
 }
 
