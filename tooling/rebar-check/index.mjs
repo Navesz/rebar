@@ -22,6 +22,8 @@
 //   node index.mjs --json [path]       output for CI
 //   node index.mjs --rule=<id> [dir]  one rule only (this is what the proofs use)
 //   node index.mjs --heuristics         heuristics also drop the exit code
+//   node index.mjs --list-rules        every rule, with its class and level
+//   node index.mjs --help | --version  neither one reads a repository
 //   node index.mjs novo <name> [dom]   dispatches to the GENERATOR, new/index.mjs
 //   node index.mjs --mcp               hands stdio to the MCP SERVER, mcp/src/
 //
@@ -3728,6 +3730,61 @@ function imprimir(a) {
   }
 }
 
+// ───────────────────────────────────── the questions that read no repository
+
+/** The version in package.json: the release this checkout is, for whoever reports a bug. */
+export function versaoDoRebar() {
+  const manifesto = new URL('../../package.json', import.meta.url)
+  return JSON.parse(readFileSync(manifesto, 'utf8')).version
+}
+
+/** `--list-rules`, the same for the two rulers: grouped by what a failure costs. */
+export function listaDeRegras(nome, regras) {
+  const largura = Math.max(...regras.map((x) => x.id.length))
+  const grupo = (classe, titulo) => [
+    '',
+    titulo,
+    ...regras
+      .filter((x) => x.classe === classe)
+      .map((x) => `  ${x.id.padEnd(largura)}  ${x.nivel}  ${x.titulo}`),
+  ]
+  return [
+    `${nome} ${versaoDoRebar()} · ${regras.length} rules`,
+    ...grupo('determinística', 'deterministic: a failure exits 1'),
+    ...grupo('heurística', 'heuristic: a warning, and a failure only with --heuristics'),
+  ].join('\n')
+}
+
+/** The three flags every program of rebar answers, or null. They win over the rest. */
+export function perguntaSemRepositorio(args) {
+  if (args.includes('--help') || args.includes('-h')) return 'ajuda'
+  if (args.includes('--version') || args.includes('-v')) return 'versao'
+  return args.includes('--list-rules') ? 'regras' : null
+}
+
+const AJUDA = `rebar: checks that a repository has its engineering basics and that they are enforced.
+It reads the files git tracks and writes nothing.
+
+Usage
+  rebar [path ...]              check one repository or several (default: this folder)
+  rebar new <name> [domain]     generate a project with the gate inside
+  rebar-security [path ...]     prompt-injection signatures and secrets: a program of its own
+
+Options
+  --rule=<id>      run one rule
+  --heuristics     a failed heuristic also exits 1
+  --json           the same result as data
+  --list-rules     every rule, with its class and level
+  --mcp            serve the rules to an agent over stdio
+  -v, --version    print the version
+  -h, --help       print this
+
+Exit codes
+  0    everything that applies passed
+  1    a rule failed
+  2    not a repository, or a wrong invocation
+  127  a rule broke: a defect of rebar, not of the repository`
+
 // ─────────────────────────────────────────────────────────────────── main
 //
 // The command line only runs when THIS file is the PROGRAM. Imported as a
@@ -3800,6 +3857,15 @@ if (EH_PROGRAMA) {
     process.exit(0)
   }
 
+  // ─── the questions that need no repository, and win over any other argument
+  const pergunta = perguntaSemRepositorio(args)
+  if (pergunta) {
+    if (pergunta === 'ajuda') console.log(AJUDA)
+    else if (pergunta === 'versao') console.log(versaoDoRebar())
+    else console.log(listaDeRegras('rebar-check', REGRAS))
+    process.exit(0)
+  }
+
   // ─── dispatch of `--mcp`, also BEFORE option parsing
   //
   // This flag audits NOTHING: it hands the process to the MCP server, which
@@ -3853,11 +3919,13 @@ if (EH_PROGRAMA) {
   const regraArg = args.find((a) => a.startsWith('--rule='))
   const filtro = regraArg ? regraArg.slice('--rule='.length) : null
 
+  // One dash counts too: `-x` used to be read as a folder that does not exist.
   const desconhecidas = args.filter(
-    (a) => a.startsWith('--') && !/^--(json|heuristics|rule=)/.test(a),
+    (a) => a.startsWith('-') && !/^--(json|heuristics|rule=)/.test(a),
   )
   if (desconhecidas.length) {
     console.error(`rebar-check: unknown option: ${desconhecidas.join(', ')}`)
+    console.error('             rebar --help lists what it takes')
     process.exit(2)
   }
 

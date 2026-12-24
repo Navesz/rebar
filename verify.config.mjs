@@ -1282,6 +1282,20 @@ export default [
     extrair: /^\s*(✖|not ok|AssertionError)/i,
   },
   {
+    // The first thing a stranger types is `--help`, and it was exit 2 in both
+    // rulers. Everything else in this gate runs the programs over a repository.
+    nome: 'cli',
+    comando: node('--test', 'tooling/rebar-check/prove-cli.mjs'),
+    exige: [
+      'tooling/rebar-check/prove-cli.mjs',
+      'tooling/rebar-check/index.mjs',
+      'new/index.mjs',
+      ...RUNTIME_DO_REBAR_SECURITY,
+    ],
+    dica: 'A program of rebar stopped answering --help, --version or --list-rules, or takes an option its help does not name.',
+    extrair: /^\s*(✖|not ok|AssertionError)/i,
+  },
+  {
     nome: 'proofs',
     comando: node('tooling/rebar-check/proofs/prove.mjs'),
     // The runner escapes every path git refuses through the one sanitizer

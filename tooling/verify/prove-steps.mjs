@@ -948,6 +948,7 @@ const PASSOS_ESPERADOS = [
   'secret-proofs',
   'steps',
   'strip',
+  'cli',
   'proofs',
   'generator-map',
   'site-paths',

@@ -7,6 +7,8 @@
 //   node tooling/security/index.mjs --rule=<id> <dir>  one rule only
 //   node tooling/security/index.mjs --heuristics <dir> heuristics fail too
 //   node tooling/security/index.mjs --sugerir-allowlist <dir>   ready allowlist lines
+//   node tooling/security/index.mjs --list-rules       every rule, with its class and level
+//   node tooling/security/index.mjs --help | --version neither one reads a repository
 //
 // EXIT CODES — the same as rebar-check's, and for the same reason:
 //   0    everything that applies passed
@@ -64,7 +66,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { styleText } from 'node:util'
-import { lerRepo, nota, semComentarioNemImport } from '../rebar-check/index.mjs'
+import {
+  lerRepo,
+  listaDeRegras,
+  nota,
+  perguntaSemRepositorio,
+  semComentarioNemImport,
+  versaoDoRebar,
+} from '../rebar-check/index.mjs'
 import {
   CHAVES_QUE_EXECUTAM,
   VARIAVEIS_PERIGOSAS,
@@ -1276,7 +1285,36 @@ function imprimir(a) {
   console.log(`  ${passaram} of ${aplicaveis.length}${naS ? `  ·  ${naS} not applicable` : ''}`)
 }
 
+const AJUDA = `rebar-security: known prompt-injection signatures, secrets and switched-off defenses in
+what a repository versions. It runs offline, starts nothing it finds, and writes nothing.
+A pass means "no known signature", never "free of injection".
+
+Usage
+  rebar-security [path ...]     read one repository or several (default: this folder)
+
+Options
+  --rule=<id>            run one rule
+  --heuristics           a failed heuristic also exits 1
+  --json                 the same result as data
+  --sugerir-allowlist    print ready lines for ${NOME_DA_ALLOWLIST}, to edit and review
+  --list-rules           every rule, with its class and level
+  -v, --version          print the version
+  -h, --help             print this
+
+Exit codes
+  0    everything that applies passed
+  1    a rule failed
+  2    not a repository, or a wrong invocation
+  127  a rule broke: a defect of rebar, or a repository git could not read whole`
+
 function principal(argv) {
+  const pergunta = perguntaSemRepositorio(argv)
+  if (pergunta) {
+    if (pergunta === 'ajuda') console.log(AJUDA)
+    else if (pergunta === 'versao') console.log(versaoDoRebar())
+    else console.log(listaDeRegras('rebar-security', REGRAS))
+    return 0
+  }
   const json = argv.includes('--json')
   const heuristicasBarram = argv.includes('--heuristics')
   const regraArg = argv.find((a) => a.startsWith('--rule='))
@@ -1284,10 +1322,11 @@ function principal(argv) {
 
   const sugerir = argv.includes('--sugerir-allowlist')
   const desconhecida = argv.find(
-    (a) => a.startsWith('--') && !/^--(json|heuristics|rule=|sugerir-allowlist$)/.test(a),
+    (a) => a.startsWith('-') && !/^--(json|heuristics|rule=|sugerir-allowlist$)/.test(a),
   )
   if (desconhecida) {
     console.error(`rebar-security: unknown option: ${escaparSaida(desconhecida)}`)
+    console.error('                rebar-security --help lists what it takes')
     process.exit(2)
   }
   if (filtro && !REGRAS.some((x) => x.id === filtro)) {
