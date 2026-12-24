@@ -36,8 +36,9 @@
  * @property {'ok'|'truncado'|'ausente'|'binario'|'lfs'} estado
  * @property {Tipo} tipo
  * @property {boolean} temNul      the text holds U+0000 (for 'binario': the first 8000 bytes hold
- *                                 0x00; a NUL-free blob is 'binario' when its first 8000 bytes
- *                                 are not UTF-8 and at least 20% of them decode to U+FFFD or C0)
+ *                                 0x00; a NUL-free blob is 'binario' when it opens with a PDF or
+ *                                 PostScript signature, or when one of the windows sampled across
+ *                                 it is not UTF-8 and at least 20% of it decodes to U+FFFD or C0)
  * @property {null | { alvo: string, resolvido: string|null, externo: boolean, pasta: boolean }} symlink
  *   Set on mode 120000 entries. `alvo` is the target as written (scan it as a
  *   NAME). `resolvido` is the tracked path it ends at ('' is the repo root),
@@ -180,13 +181,46 @@ const JANELA_BINARIA = 8000
 const RAZAO_BINARIA = 0.2
 
 /**
- * Whether the start of a blob reads as encrypted or compressed bytes rather
- * than text in a legacy code page. It opens no new evasion: every path that
- * reaches this test could already be made binary with one 0x00 byte, and
- * agent files and must-be-text paths never reach it.
+ * How many windows of JANELA_BINARIA bytes are read across a blob, the first
+ * one included. One window was not enough: sindresorhus/ky@1feef4d tracks an
+ * Illustrator logo of 155,267 bytes that opens with 8000 bytes of XML metadata
+ * (0.1% garbage, no NUL before byte 20,539) and is compressed after it (41% to
+ * 57% in each of the seven windows that follow). Read as text, that one drawing
+ * was 10 hidden-unicode, 16,474 control-bytes and 1 mixed-script-token findings.
+ */
+const JANELAS_BINARIAS = 8
+
+/**
+ * Formats whose first bytes say they are not a text file, and that can open
+ * with a long run of readable text: a PDF (what Illustrator saves too) and
+ * PostScript. A signature every other binary format carries has a NUL or
+ * garbage near it, which the two tests below already see.
+ */
+const ASSINATURAS_BINARIAS = ['%PDF-', '%!PS-Adobe'].map((s) => Buffer.from(s, 'latin1'))
+
+const temAssinaturaBinaria = (b) =>
+  ASSINATURAS_BINARIAS.some((s) => b.subarray(0, s.length).equals(s))
+
+/**
+ * Whether some window of a blob reads as encrypted or compressed bytes rather
+ * than text in a legacy code page. Neither this nor the signatures open a new
+ * evasion: every path that reaches these tests could already be made binary
+ * with one 0x00 byte, and agent files and must-be-text paths never reach them.
+ * A NUL past the first window is NOT part of the test: git diffs that blob as
+ * text, so a reviewer reads it as text and this reader does too.
  */
 function pareceCifrado(b) {
-  const janela = b.subarray(0, JANELA_BINARIA)
+  const sobra = b.length - JANELA_BINARIA
+  if (sobra <= 0) return janelaCifrada(b)
+  const passo = sobra / (JANELAS_BINARIAS - 1)
+  for (let k = 0; k < JANELAS_BINARIAS; k++) {
+    const inicio = Math.floor(k * passo)
+    if (janelaCifrada(b.subarray(inicio, inicio + JANELA_BINARIA))) return true
+  }
+  return false
+}
+
+function janelaCifrada(janela) {
   if (isUtf8(janela)) return false
   let total = 0
   let ruins = 0
@@ -906,7 +940,7 @@ function montarIndice(dir) {
       !temBomUnicode(b) &&
       !EXT_TEXTO.has(extensaoDe(e.caminho)) &&
       !NOMES_TEXTO.test(e.caminho) &&
-      (b.subarray(0, JANELA_BINARIA).includes(0) || pareceCifrado(b))
+      (b.subarray(0, JANELA_BINARIA).includes(0) || temAssinaturaBinaria(b) || pareceCifrado(b))
     if (binario) {
       e.estado = 'binario'
       e.temNul = b.subarray(0, JANELA_BINARIA).includes(0)

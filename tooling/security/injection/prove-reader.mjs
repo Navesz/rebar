@@ -571,6 +571,44 @@ describe('lerIndice', () => {
     assert.deepEqual([doc.estado, doc.codificacao], ['ok', 'utf-8-invalido'])
   })
 
+  test('a PDF or PostScript signature is binary; the same bytes under a text or agent name are not', () => {
+    const conteudo = (assinatura) => `${assinatura}\n<x:xmpmeta>${'metadata '.repeat(20)}</x:xmpmeta>\n`
+    const pdf = conteudo('%PDF-1.6')
+    const dir = repositorio([
+      { caminho: 'media/logo.ai', conteudo: pdf },
+      { caminho: 'media/plot.ps', conteudo: conteudo('%!PS-Adobe-3.0') },
+      { caminho: 'media/late.ai', conteudo: `\n${pdf}` },
+      { caminho: 'notes.txt', conteudo: pdf },
+      { caminho: 'AGENTS.md', conteudo: pdf },
+    ])
+    const indice = lerIndice(dir)
+    const estados = Object.fromEntries(indice.entradas.map((e) => [e.caminho, e.estado]))
+    assert.deepEqual(estados, {
+      'AGENTS.md': 'ok',
+      'media/late.ai': 'ok',
+      'media/logo.ai': 'binario',
+      'media/plot.ps': 'binario',
+      'notes.txt': 'ok',
+    })
+  })
+
+  test('garbage past the first window makes a blob binary; a NUL past it does not', () => {
+    // Printable text for three windows, then bytes that are never UTF-8 and
+    // never 0x00: the shape of a container with readable metadata in front.
+    const texto = Buffer.from('<rdf:li>printable metadata</rdf:li>\n'.repeat(700))
+    const lixo = Buffer.alloc(24_000, Buffer.from([0x81, 0x11, 0xfe, 0x17, 0x9d, 0x05]))
+    const dir = repositorio([
+      { caminho: 'a.bin', conteudo: Buffer.concat([texto, lixo]) },
+      { caminho: 'a.md', conteudo: Buffer.concat([texto, lixo]) },
+      { caminho: 'b.bin', conteudo: Buffer.concat([texto, Buffer.from([0]), texto]) },
+    ])
+    const indice = lerIndice(dir)
+    assert.equal(entradaDe(indice, 'a.bin').estado, 'binario')
+    assert.equal(entradaDe(indice, 'a.md').estado, 'ok', 'a .md is text whatever it holds')
+    const b = entradaDe(indice, 'b.bin')
+    assert.deepEqual([b.estado, b.temNul], ['ok', true], 'git diffs it as text, so it is read')
+  })
+
   test('a blob over 8 MiB is cut at 8 MiB and backed off to a UTF-8 boundary', () => {
     // Byte 8 MiB - 1 is the first half of a two-byte character.
     const conteudo = Buffer.concat([

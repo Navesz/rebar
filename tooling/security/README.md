@@ -833,10 +833,11 @@ person writes why the finding was accepted. A fixed placeholder says why nobody 
   quoting off, stderr captured and never printed.
 - **Decoding** goes by the byte-order mark (UTF-8, UTF-16 and UTF-32 in both byte orders), then
   strict UTF-8, then a lenient pass that is reported. A file with no UTF-16 or UTF-32 mark is
-  binary and skipped when its first 8,000 bytes hold a NUL, or are not UTF-8 and at least a fifth
-  of them decode to replacement or control characters (a small compressed or encrypted blob often
-  holds no NUL; Latin-1 text sits near 0.3%), unless it is an agent file or its extension or name
-  says it must be text.
+  binary and skipped when its first 8,000 bytes hold a NUL, when it opens with a PDF or PostScript
+  signature, or when one of eight 8,000-byte windows sampled across it is not UTF-8 and at least a
+  fifth of it decodes to replacement or control characters (a small compressed or encrypted blob
+  often holds no NUL; Latin-1 text sits near 0.3%), unless it is an agent file or its extension or
+  name says it must be text.
 - **Size.** The first 8 MiB of a blob are read; a longer one is named in a nota.
 - **Agent instruction files** (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, the other names agent clients
   load, their rule, agent, skill and command folders, and the files they import up to five levels
