@@ -964,6 +964,7 @@ const PASSOS_ESPERADOS = [
   'security',
   'security-table',
   'security-injection',
+  'security-web',
   'security-self',
   'self',
 ]

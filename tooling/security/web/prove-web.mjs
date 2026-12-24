@@ -101,6 +101,7 @@ describe('the download', () => {
       '-a/b',
       'a/..',
       'https://gitlab.com/a/b',
+      'a/b/tree/%zz',
       'a/b?x=<b>c d',
     ])
       assert.throws(() => lerEndereco(texto), { name: 'ScanError', code: 'bad-address' }, texto)
@@ -196,6 +197,7 @@ describe('the download', () => {
     await caso(recusa(500), 'github')
     await caso(recusa(403), 'github')
     await caso({ commits: 0 }, 'empty')
+    await caso({ responder: () => new Response('<h1>Sign in</h1>') }, 'unreachable')
     await caso(
       {
         responder: () => {

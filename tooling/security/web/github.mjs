@@ -105,9 +105,14 @@ export function lerEndereco(texto) {
     /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9_.-]{1,100}?)(?:\.git)?(?:\/(?:(?:tree|commit)\/([^\s?#/]+))?[^\s]*|[?#][^\s]*)?$/.exec(
       limpo,
     )
-  if (!m || /^\.{1,2}$/.test(m[2]))
-    throw new ScanError('bad-address', 'Write it as owner/name, the way GitHub shows it.')
-  return { dono: m[1], nome: m[2], ref: m[3] ? decodeURIComponent(m[3]) : null }
+  const ruim = () =>
+    new ScanError('bad-address', 'Write it as owner/name, the way GitHub shows it.')
+  if (!m || /^\.{1,2}$/.test(m[2])) throw ruim()
+  try {
+    return { dono: m[1], nome: m[2], ref: m[3] ? decodeURIComponent(m[3]) : null }
+  } catch {
+    throw ruim()
+  }
 }
 
 // ──────────────────────────────────────────────────────────────── the network
@@ -141,7 +146,15 @@ async function pedir(rede, url, aviso) {
     if (abortado(e)) throw e
     throw new ScanError('unreachable', 'GitHub could not be reached from here.')
   }
-  if (r.ok) return r.json()
+  // A hotel network answers 200 to everything, with a page of its own.
+  if (r.ok)
+    return r.json().catch((e) => {
+      if (abortado(e)) throw e
+      throw new ScanError(
+        'unreachable',
+        'Something between here and GitHub answered instead of it.',
+      )
+    })
   if (foiLimite(r)) throw limiteDeVezes(r)
   if (r.status === 409) throw new ScanError('empty', 'This repository has no commit yet.')
   if (r.status === 404 || r.status === 422) throw new ScanError('not-found', aviso)
