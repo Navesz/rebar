@@ -30,7 +30,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
-import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises'
+import { chmod, mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,6 +40,7 @@ import { IGNORAVEIS, naFaixa } from '../security/texto-seguro.mjs'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const VARREDOR = join(AQUI, 'scan-secret.mjs')
+const REGUA = join(AQUI, '..', 'security', 'index.mjs')
 const REBAR = join(AQUI, '..', '..')
 
 // SYNTHETIC tokens. Prefix and length are what the `github-token` rule reads;
@@ -108,13 +109,15 @@ function varrer(dir, argumentos, limiteMs) {
  *
  * `rastreado` commits and runs WITHOUT `--staged`, which is the mode the
  * `hardcoded-secret` rule runs in CI. `depoisDoAdd(dir)` runs after `git add -A`,
- * so a test can leave the disk and the index saying different things. `json`
+ * so a test can leave the disk and the index saying different things, and
+ * `depoisDoCommit(dir, git)` after the commit of tracked mode. `json`
  * runs the scanner a second time with `--json`, so one test reads both the
- * printed summary and the structured lists.
+ * printed summary and the structured lists. `regra` also runs rebar-security's
+ * `hardcoded-secret` over the same repository, as `{ codigo, resultado }`.
  */
 async function comArquivos(
   arquivos,
-  { rastreado = false, json = false, depoisDoAdd, limiteMs } = {},
+  { rastreado = false, json = false, depoisDoAdd, depoisDoCommit, regra = false, limiteMs } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'rebar-secret-'))
   try {
@@ -139,6 +142,7 @@ async function comArquivos(
     git('add', '-A')
     if (depoisDoAdd) await depoisDoAdd(dir, gitComEntrada)
     if (rastreado) git('commit', '-q', '--no-verify', '-m', 'prova')
+    if (depoisDoCommit) await depoisDoCommit(dir, gitComEntrada)
     const modo = rastreado ? [] : ['--staged']
     const texto = varrer(dir, modo, limiteMs)
     const resultado = {
@@ -151,6 +155,14 @@ async function comArquivos(
       const estruturado = varrer(dir, [...modo, '--json'])
       assert.equal(estruturado.codigo, texto.codigo, 'the --json run disagreed on the exit code')
       resultado.json = JSON.parse(estruturado.stdout)
+    }
+    if (regra) {
+      const p = spawnSync(process.execPath, [REGUA, '--json', '--rule=hardcoded-secret', dir], {
+        encoding: 'utf8',
+        env: AMBIENTE,
+        windowsHide: true,
+      })
+      resultado.regra = { codigo: p.status, resultado: JSON.parse(p.stdout)[0].resultados[0] }
     }
     return resultado
   } finally {
@@ -526,6 +538,174 @@ describe('the secret scanner · proof material needs a validated root', { concur
     const doVerificador = extrair(join(REBAR, 'tooling', 'rebar-check', 'index.mjs'))
     assert.ok(doVerificador.length >= 2, JSON.stringify(doVerificador))
     assert.deepEqual(extrair(VARREDOR), doVerificador)
+  })
+})
+
+// HOLE 11 of the scanner's header, issue #47. The ruler ends in exit 0 over a file
+// it read in part: the 8 MiB ceiling of the hook was the ceiling of the CI too.
+describe('the secret scanner · a verdict covers whole files', { concurrency: 2 }, () => {
+  const MIB = 1024 * 1024
+  // Mostly blanks, which every rule crosses fast: what is proved here is WHERE the
+  // scan stops, and a slow fixture is a proof people stop running.
+  const LINHA_COMUM = `const linha = 1${' '.repeat(1900)}// nothing to see here\n`
+  /** 9 MiB of such lines, then the token on a line of its own, then the end. */
+  const linhasAntes = Math.ceil((9 * MIB) / LINHA_COMUM.length)
+  const grande = `${LINHA_COMUM.repeat(linhasAntes)}${LINHA}\nend\n`
+
+  test('FINDS · a token past the first 8 MiB of a tracked file, at its real line', async () => {
+    const r = await comArquivos({ 'dump.sql': grande }, { rastreado: true, json: true })
+    assert.equal(r.codigo, 1, `a pass over a file read in part:\n${r.saida}`)
+    assert.deepEqual(
+      r.json.achados.map((a) => [a.regra, a.linha, a.coluna]),
+      [['github-token', linhasAntes + 1, LINHA.indexOf('ghp_') + 1]],
+    )
+    assert.deepEqual(r.json.pulos.truncados, [])
+  })
+
+  test('PRINTS · the hook still stops at 8 MiB, and says which file it cut', async () => {
+    const r = await comArquivos({ 'dump.sql': grande }, { json: true })
+    assert.equal(r.codigo, 0, r.saida)
+    assert.match(r.saida, /⚠ 1 file\(s\) scanned only in part/)
+    assert.match(r.saida, /dump\.sql \(\d+ bytes, first 8388608 scanned\)/)
+  })
+
+  test('FINDS · tokens across a large binary, one of them the shortest a vendor rule reads', async () => {
+    // Bytes that hold no 0x0a: the only place to cut is a control character, and
+    // the pieces have to agree with the whole file on where a line starts. Every
+    // piece after the first opens with 0xff 0xfe, which is NOT a byte order mark
+    // there.
+    const curto = 'xoxb-' + 'A1b2C3d4E5'
+    const lixo = Buffer.alloc(9 * MIB, Buffer.from([0x00, 0xff, 0xfe, ...Array(61).fill(0x81)]))
+    const corpo = Buffer.concat([
+      lixo,
+      Buffer.from(`\0${curto}\0${TOKEN}\0`),
+      lixo.subarray(0, MIB),
+    ])
+    const r = await comArquivos({ 'v.mp4': corpo }, { rastreado: true, json: true })
+    assert.equal(r.codigo, 1, r.saida)
+    // Every control character is a line break, in the whole file as in the pieces.
+    const linhaDoCurto = lixo.filter((b) => b === 0).length + 2
+    assert.deepEqual(
+      r.json.achados.map((a) => [a.regra, a.linha]),
+      [
+        ['slack-token', linhaDoCurto],
+        ['github-token', linhaDoCurto + 1],
+      ],
+    )
+  })
+
+  test('FAILS · a tracked blob that cannot be read is not a pass, with or without a finding', async () => {
+    // The object leaves the database after the commit, as in a damaged clone. The
+    // copy on disk is still there, and it is not what git tracks.
+    const semBlob = (rel) => async (dir, git) => {
+      const oid = git(undefined, 'rev-parse', `HEAD:${rel}`).trim()
+      const objeto = join(dir, '.git', 'objects', oid.slice(0, 2), oid.slice(2))
+      await chmod(objeto, 0o644)
+      await rm(objeto)
+    }
+    const r = await comArquivos(
+      { 'a.mjs': 'export const a = 1\n', 'b.mjs': 'export const b = 2\n' },
+      { rastreado: true, json: true, regra: true, depoisDoCommit: semBlob('b.mjs') },
+    )
+    assert.equal(r.codigo, 1, `an incomplete scan passed:\n${r.saida}`)
+    assert.doesNotMatch(r.saida, /no findings/)
+    assert.match(r.saida, /INCOMPLETE: nothing was found, and part of the content was not read/)
+    assert.deepEqual(
+      [r.json.varridos, r.json.naoVerificados, r.json.pulos.ilegiveis],
+      [1, 1, ['b.mjs — its blob is not in the object database']],
+    )
+    // In the ruler it is a broken measurement (127), never a passed rule: the
+    // repository is not accused of a credential nobody saw.
+    assert.deepEqual([r.regra.codigo, r.regra.resultado.estado], [127, 'quebrou'])
+    assert.match(r.regra.resultado.motivo, /could not read 1 tracked file\(s\) whole.*b\.mjs/)
+    const comAchado = await comArquivos(
+      { 'a.mjs': `export const t = '${TOKEN}'\n`, 'b.mjs': 'export const b = 2\n' },
+      { rastreado: true, regra: true, depoisDoCommit: semBlob('b.mjs') },
+    )
+    assert.deepEqual([comAchado.regra.codigo, comAchado.regra.resultado.estado], [1, 'reprovou'])
+    assert.equal(comAchado.codigo, 1, comAchado.saida)
+    assert.match(comAchado.saida, /github-token/)
+    assert.match(comAchado.saida, /this verdict does not cover 1 file/)
+  })
+
+  test('DOES NOT COUNT · a submodule is another repository, not a file nobody read', async () => {
+    const submodulo = (_dir, git) => {
+      const alheio = '1'.repeat(40)
+      git(undefined, 'update-index', '--add', '--cacheinfo', `160000,${alheio},lib/outro.git`)
+    }
+    for (const rastreado of [true, false]) {
+      const r = await comArquivos(
+        { 'a.mjs': 'export const a = 1\n' },
+        { rastreado, json: true, depoisDoAdd: submodulo },
+      )
+      assert.equal(r.codigo, 0, `a submodule blocked the scan (tracked: ${rastreado}):\n${r.saida}`)
+      assert.deepEqual([r.json.varridos, r.json.pulos.ilegiveis], [1, []])
+    }
+  })
+
+  test('READS · the index and, where it differs, the disk too', async () => {
+    // The token is only in the index: a disk that already hides it changes nothing.
+    const soNoIndice = await comArquivos(
+      { 'a.mjs': `export const t = '${TOKEN}'\n` },
+      { rastreado: true, depoisDoCommit: (dir) => writeFile(join(dir, 'a.mjs'), 'export {}\n') },
+    )
+    assert.equal(soNoIndice.codigo, 1, soNoIndice.saida)
+    // Only on disk: typed and not staged yet, which tracked mode always found.
+    const soNoDisco = await comArquivos(
+      { 'a.mjs': 'export {}\n' },
+      {
+        rastreado: true,
+        json: true,
+        depoisDoCommit: (dir) => writeFile(join(dir, 'a.mjs'), `export const t = '${TOKEN}'\n`),
+      },
+    )
+    assert.equal(soNoDisco.codigo, 1, soNoDisco.saida)
+    assert.equal(soNoDisco.json.achados.length, 1, 'one file, one finding')
+    assert.equal(soNoDisco.json.varridos, 1, 'the file is counted once')
+    // The content of a Git LFS file is on disk, and the index holds its pointer.
+    const ponteiro = `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 9\n`
+    const lfs = await comArquivos(
+      { 'dados.csv': `t,${TOKEN}\n` },
+      {
+        rastreado: true,
+        depoisDoAdd: (_dir, git) => {
+          const oid = git(ponteiro, 'hash-object', '-w', '--stdin').trim()
+          git(undefined, 'update-index', '--cacheinfo', `100644,${oid},dados.csv`)
+        },
+      },
+    )
+    assert.equal(lfs.codigo, 1, lfs.saida)
+  })
+
+  test('DOES NOT ACCUSE · a tracked file deleted while someone edits is read from the index', async () => {
+    const r = await comArquivos(
+      { 'a.mjs': 'export const a = 1\n', 'b.mjs': 'export const b = 2\n' },
+      { rastreado: true, json: true, depoisDoCommit: (dir) => rm(join(dir, 'b.mjs')) },
+    )
+    assert.equal(r.codigo, 0, r.saida)
+    assert.deepEqual([r.json.varridos, r.json.pulos.ilegiveis], [2, []])
+  })
+
+  test('FINDS · a symlink replaced by a regular file is staged content like any other', async () => {
+    const r = await comArquivos(
+      { 'alvo.mjs': 'export {}\n' },
+      {
+        depoisDoAdd: (_dir, git) => {
+          const elo = git('alvo.mjs', 'hash-object', '-w', '--stdin').trim()
+          git(undefined, 'update-index', '--add', '--cacheinfo', `120000,${elo},elo.mjs`)
+          git(undefined, 'commit', '-q', '--no-verify', '-m', 'elo')
+          const arquivo = git(
+            `export const t = '${TOKEN}'\n`,
+            'hash-object',
+            '-w',
+            '--stdin',
+          ).trim()
+          git(undefined, 'update-index', '--cacheinfo', `100644,${arquivo},elo.mjs`)
+        },
+      },
+    )
+    assert.equal(r.codigo, 1, `a type change left the hook unread:\n${r.saida}`)
+    assert.match(r.saida, /elo\.mjs:1:19 {2}github-token/)
   })
 })
 

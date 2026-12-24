@@ -95,6 +95,7 @@ import {
   NOME_DA_ALLOWLIST,
   REGRAS_DA_ALLOWLIST,
   lerAllowlist,
+  resumir,
 } from './injection/reader.mjs'
 import { checarHiddenUnicode } from './injection/unicode.mjs'
 import { checarUnpinnedExec } from './injection/unpinned-exec.mjs'
@@ -534,21 +535,7 @@ export const REGRAS = [
      */
     checar: (r) => {
       const varredura = varrerSegredos(r.dir)
-      const naoLidos =
-        (varredura.pulos?.truncados?.length || 0) + (varredura.pulos?.ilegiveis?.length || 0)
-
-      // ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A repository
-      // where git tracks nothing has no credential to hide, and the class leaves
-      // the denominator (I4). A repository where the scanner READ NOTHING it
-      // tried to read is a different thing entirely — the measurement failed,
-      // and laundering that into `na` is exactly the move that once took a
-      // repository from 9 of 10 to 6 of 6. It goes out as a broken ruler.
-      if (varredura.varridos === 0) {
-        if (naoLidos > 0) {
-          throw new Error(`read none of the ${naoLidos} tracked file(s) it tried to scan`)
-        }
-        return na('git tracks no file here')
-      }
+      const naoLidos = varredura.pulos?.ilegiveis?.length || 0
 
       // The scanner reports paths relative to the GIT ROOT it discovers from its
       // cwd; `lerRepo` reports them relative to the TARGET. The two coincide
@@ -605,16 +592,28 @@ export const REGRAS = [
         : ''
 
       if (!achados.length) {
-        // Passed, with a hole named. There is no fourth state and there should
-        // not be one, but "I scanned everything" and "I did not read these N"
-        // are two different claims and the rule was only able to make the first.
-        return naoLidos
-          ? {
-              nota:
-                `${naoLidos} file(s) scanned only in part or not at all — ` +
-                'the verdict does not cover them',
-            }
-          : null
+        // ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A
+        // repository where git tracks nothing has no credential to hide, and the
+        // class leaves the denominator (I4). One where the scanner could not read
+        // everything it tried to read is a different thing entirely: the
+        // measurement failed, and laundering that into `na` is exactly the move
+        // that once took a repository from 9 of 10 to 6 of 6. It goes out as a
+        // broken ruler.
+        //
+        // ONE unread file is enough. Until issue #47 only "read NONE of them" broke
+        // the rule, and "read part of them" passed with a nota: 2 of 28 public
+        // repositories got that pass, one of them over an 18 MB file read in its
+        // first 8 MiB. The scanner now reads every tracked blob whole, so an
+        // unread one is a damaged object database and not a file that is merely
+        // large, and nobody has to choose between the two sentences any more.
+        if (naoLidos > 0) {
+          throw new Error(
+            `could not read ${naoLidos} tracked file(s) whole, and found nothing in the rest: ` +
+              resumir(varredura.pulos.ilegiveis, 3) +
+              ' — an incomplete scan is not a pass',
+          )
+        }
+        return varredura.varridos === 0 ? na('git tracks no file here') : null
       }
       return (
         `${achados.length} credential(s) in tracked files: ${onde.join(' · ')}${resto}${cobertura}` +
@@ -1050,8 +1049,8 @@ function avaliar(dir, filtro, { sugerir = false } = {}) {
 
   // --sugerir-allowlist runs only the rules the allowlist serves: a rule it
   // cannot write a line for would only cost time, and one that breaks on the
-  // target (hardcoded-secret reads the disk, and breaks on an index-only
-  // repository) would withhold every line for nothing.
+  // target (hardcoded-secret does, on a damaged object database) would withhold
+  // every line for nothing.
   const aRodar = filtro
     ? REGRAS.filter((x) => x.id === filtro)
     : sugerir

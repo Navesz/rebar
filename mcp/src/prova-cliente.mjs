@@ -649,11 +649,8 @@ titulo('3f · a name and a commit message with invisible characters reach the an
     const nomeRastreado = `docs/no${cp(0x200b)}tas.md`
     git(['-c', 'init.defaultBranch=main', 'init', '-q'])
     const blob = git(['hash-object', '-w', '--stdin'], Buffer.from('notas\n', 'utf8')).trim()
-    // One plain file ALSO on disk, with the same bytes. hardcoded-secret reads the
-    // working tree, and a repository whose every tracked file exists only in the
-    // index makes it throw "read none of the 1 tracked file(s)" (measured): the
-    // answer came back exit 127, a broken ruler over a case that has nothing to do
-    // with secrets. The name with U+200B stays index-only.
+    // One plain file ALSO on disk, with the same bytes: rebar-check reads the
+    // working tree. The name with U+200B stays index-only.
     writeFileSync(join(repo, 'README.md'), 'notas\n')
     git(
       ['update-index', '-z', '--add', '--index-info'],

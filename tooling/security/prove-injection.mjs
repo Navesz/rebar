@@ -350,8 +350,7 @@ describe('--sugerir-allowlist', () => {
     'mcp-server-launch',
     'agent-bypass-invocation',
   ]
-  // One rule per run, as test (d) does: hardcoded-secret reads the disk, and an
-  // index-only repository breaks it.
+  // One rule per run, as test (d) does.
   const injecao = (dir) =>
     INJECAO.flatMap((id) => seguranca(dir, AMBIENTE, '--heuristics', `--rule=${id}`))
   const estados = (dir) => Object.fromEntries(injecao(dir).map((x) => [x.id, x.estado]))

@@ -572,7 +572,8 @@ describe('lerIndice', () => {
   })
 
   test('a PDF or PostScript signature is binary; the same bytes under a text or agent name are not', () => {
-    const conteudo = (assinatura) => `${assinatura}\n<x:xmpmeta>${'metadata '.repeat(20)}</x:xmpmeta>\n`
+    const conteudo = (assinatura) =>
+      `${assinatura}\n<x:xmpmeta>${'metadata '.repeat(20)}</x:xmpmeta>\n`
     const pdf = conteudo('%PDF-1.6')
     const dir = repositorio([
       { caminho: 'media/logo.ai', conteudo: pdf },
