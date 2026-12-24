@@ -864,3 +864,113 @@ describe(
     })
   },
 )
+
+// HOLE 14 of the scanner: values that say they are not a credential. The pairs of
+// each shape are the `hardcoded-secret__*` cases; here are the tables, one line per
+// shape, because a list of prefixes or of words is where the next one is forgotten.
+describe(
+  'the secret scanner · a value that says it is not a credential',
+  { concurrency: 2 },
+  () => {
+    /** Every line is a file, so a failure names the shape. */
+    const arquivosDe = (casos, base) =>
+      Object.fromEntries(casos.map((linha, i) => [base.replace('*', i), `${linha}\n`]))
+    const linhasAcusadas = (json, casos, base) => {
+      const acusados = new Set(json.achados.map((a) => a.caminho))
+      return casos.filter((_, i) => acusados.has(base.replace('*', i)))
+    }
+    const X = (n) => 'X'.repeat(n)
+
+    test('DOES NOT ACCUSE · one repeated character after any vendor prefix, a cut token, a variable, words', async () => {
+      const casos = [
+        ...['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_'].map((p) => p + X(36)),
+        'github_pat_' + X(22) + '_' + X(59),
+        'glpat-' + 'x'.repeat(20),
+        'xoxb-' + '0'.repeat(12) + '-' + '0'.repeat(12),
+        'AIza' + X(35),
+        'GOCSPX-' + X(28),
+        'sk_live_' + 'x'.repeat(24),
+        'SG.' + 'x'.repeat(22) + '.' + 'x'.repeat(43),
+        'npm_' + X(36),
+        'hf_' + 'x'.repeat(34),
+        'sk-' + 'x'.repeat(48),
+        'sk-ant-api03-' + 'x'.repeat(40),
+        'sk-proj-' + 'X'.repeat(48),
+        'AKIA' + X(16),
+        'apiToken: "' + 'glpat-' + '0'.repeat(20) + '"',
+        'apiKey: "sk-ant-api03-' + '…"',
+        'api_key = "7f3c9a1b...' + '"',
+        'Authorization: ' + 'Bearer eyJhbGciOi...',
+        'password="' + '$GH_TOKEN"',
+        'password="' + '$password"',
+        "--password='" + "$PGPASSWORD'",
+        'const s = "sk-' + 'env-openai-key-must-not-leak"',
+        'const s = "sk-' + 'STORED-KEY-MUST-NOT-LEAK"',
+      ]
+      const r = await comArquivos(arquivosDe(casos, 'src/v*.txt'), { json: true })
+      assert.deepEqual(linhasAcusadas(r.json, casos, 'src/v*.txt'), [])
+      assert.deepEqual(r.json.fracos, [], 'released, and not lowered to a warning')
+    })
+
+    test('FINDS · the closest real shape next to each of them', async () => {
+      const casos = [
+        // One character out of the run is enough to stop being a drawing.
+        'ghp_' + X(18) + 'a' + X(17),
+        'AKIA' + X(15) + 'Z',
+        // 32 characters are visible, whatever is glued after them.
+        'apiKey: "7f3c9a1b5e2d8046' + 'c4a7b9e1f2306d58..."',
+        // A password may end in dots: a person typed it.
+        'password: "Tr0ub4dor' + '..."',
+        "password: '" + "$ECRET2024'",
+        "password: '" + "$ecretPassw0rd'",
+        // A prefix and a UUID: no capital, no long run, and digits.
+        'const s = "sk-' + 'lf-3f9a1c2e-7b4d-4e8a-9c1f-5d2b8e6a0f47"',
+        // Words with a run too long to be one.
+        'const s = "sk-' + 'my-qwkzvbnmplkjhgfdsaqw"',
+      ]
+      const r = await comArquivos(arquivosDe(casos, 'src/v*.txt'), { json: true })
+      assert.deepEqual(linhasAcusadas(r.json, casos, 'src/v*.txt'), casos)
+    })
+
+    test('WARNS · a value that names itself, where examples live, printed and counted', async () => {
+      const arquivos = {
+        'readme.md': "  token: 'secret" + "123'\n",
+        'test/hooks.ts': "headers: { Authorization: 'Bearer " + "expired-token' }\n",
+        'pkg/client_test.go': 'req.Token = "refreshed-' + 'token-123"\n',
+        'src/options.ts': "/**\nUsage:\n  token: 'secret" + "123'\n*/\nexport {}\n",
+        'src/run.sh': '# password=' + 'helper-token\n',
+      }
+      const r = await comArquivos(arquivos, { rastreado: true, json: true, regra: true })
+      assert.equal(r.codigo, 0, r.saida)
+      assert.deepEqual(r.json.fracos.map((a) => a.caminho).sort(), Object.keys(arquivos).sort())
+      assert.match(r.saida, /⚠ 5 value\(s\) that name themselves as a stand-in/)
+      assert.match(r.saida, /5 stand-in value\(s\) not charged/)
+      assert.deepEqual([r.regra.codigo, r.regra.resultado.estado], [0, 'passou'])
+      assert.match(r.regra.resultado.nota, /5 value\(s\).*readme\.md:1:3/)
+    })
+
+    test('FINDS · the same values in production code, and any other value where examples live', async () => {
+      const casos = {
+        // The place: production code, and code right after a comment or a glob.
+        'src/db.ts': "const password = 'secret" + "123'\n",
+        'src/after.ts': "/* a note */\nconst password = 'secret" + "123'\n",
+        'src/glob.ts': "const g = 'src/**' + '/*.ts'\nconst password = 'secret" + "123'\n",
+        // The value: a real shape, a passphrase, a long number, a vendor token.
+        'test/a.test.ts': "const apiKey = '7f3c9a1b5e2d8046" + "c4a7b9e1f2306d58'\n",
+        'test/b.test.ts': "const password = 'porta-do-" + "farol-azul'\n",
+        'test/c.test.ts': "const token = 'token" + "98765432101'\n",
+        'test/d.test.ts': "const secret = 'S3cr3t" + "T0ken'\n",
+        'readme.md': `token: '${TOKEN}'\n`,
+        // A character nobody sees inside the value is no stand-in of anything.
+        'docs/x.md': `token: 'sec${cp(0x200b)}ret` + "123'\n",
+      }
+      const r = await comArquivos(casos, { json: true })
+      assert.deepEqual(
+        Object.keys(casos).filter((c) => !achadosDe(r.json, c).length),
+        [],
+        'these passed',
+      )
+      assert.deepEqual(r.json.fracos, [])
+    })
+  },
+)

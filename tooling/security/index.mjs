@@ -273,7 +273,12 @@ function varrerSegredos(dir) {
       `the secret scanner printed no readable JSON (${primeiraDeErro()}): ${e.message}`,
     )
   }
-  if (!dados || !Array.isArray(dados.achados) || typeof dados.varridos !== 'number') {
+  if (
+    !dados ||
+    !Array.isArray(dados.achados) ||
+    !Array.isArray(dados.fracos) ||
+    typeof dados.varridos !== 'number'
+  ) {
     throw new Error('the secret scanner JSON changed shape — this rule reads it wrong now')
   }
   return dados
@@ -544,9 +549,10 @@ export const REGRAS = [
       // without it a target one folder down would be judged by findings from
       // outside itself, with paths that do not exist in it.
       const prefixo = gitAqui(r.dir, ['rev-parse', '--show-prefix']).trim()
-      const noAlvo = varredura.achados
-        .filter((a) => a.caminho.startsWith(prefixo))
-        .map((a) => ({ ...a, caminho: a.caminho.slice(prefixo.length) }))
+      const doAlvo = (lista) =>
+        lista
+          .filter((a) => a.caminho.startsWith(prefixo))
+          .map((a) => ({ ...a, caminho: a.caminho.slice(prefixo.length) }))
 
       // PROOF MATERIAL, BY THE MARKER THE TOOLKIT ALREADY USES. This repository
       // tracks case files stuffed with credentials that are fake on purpose,
@@ -574,19 +580,27 @@ export const REGRAS = [
       // committed under an ignored prefix leaks in the clone exactly like any
       // other. The scanner refuses folder exclusions for the same reason.
       const provas = r.ignorados?.raizesDeProva || []
-      const achados = noAlvo.filter((a) => !provas.some((p) => a.caminho.startsWith(p)))
+      const foraDasProvas = (a) => !provas.some((p) => a.caminho.startsWith(p))
+      const achados = doAlvo(varredura.achados).filter(foraDasProvas)
+      const fracos = doAlvo(varredura.fracos).filter(foraDasProvas)
 
       // Location and rule NAME, never the matched text. The scanner already
       // redacts what it prints because its output goes to a CI log; this one
       // goes to a CI log too, and into `--json`, and the position is enough to
       // find the line without carrying the credential one hop further.
-      const onde = achados
-        .slice(0, 12)
-        .map(
-          (a) =>
-            `${a.caminho}:${a.linha}:${a.coluna} (${a.regra}${a.invisiveis?.length ? `, hidden ${a.invisiveis.join('')}` : ''})`,
-        )
-      const resto = achados.length > onde.length ? ` …and ${achados.length - onde.length} more` : ''
+      const onde = (a) =>
+        `${a.caminho}:${a.linha}:${a.coluna} (${a.regra}${a.invisiveis?.length ? `, hidden ${a.invisiveis.join('')}` : ''})`
+      // THE SCANNER'S SECOND TIER, and it is a warning here too: a value that names
+      // itself (the word "secret" and a number, "expired-token") in a test, a
+      // document or a comment. Measured on sindresorhus/ky, 8 of 8 findings were
+      // that, and the rule told the project to rotate them. It says where they
+      // are and leaves the verdict alone; the same value in production code is
+      // still a finding, and a vendor token or a value of real shape is one
+      // anywhere.
+      const paraOlhar = fracos.length
+        ? `${fracos.length} value(s) that name themselves as a stand-in, in a test, a document or a ` +
+          `comment: ${resumir(fracos.map(onde))}`
+        : ''
       const cobertura = naoLidos
         ? ` · this verdict does not cover ${naoLidos} file(s) the scanner could not read whole`
         : ''
@@ -613,11 +627,13 @@ export const REGRAS = [
               ' — an incomplete scan is not a pass',
           )
         }
-        return varredura.varridos === 0 ? na('git tracks no file here') : null
+        if (varredura.varridos === 0) return na('git tracks no file here')
+        return paraOlhar ? { nota: `${paraOlhar} — not charged; look once` } : null
       }
       return (
-        `${achados.length} credential(s) in tracked files: ${onde.join(' · ')}${resto}${cobertura}` +
-        ' — deleting the line is not enough, what is in history has to be ROTATED'
+        `${achados.length} credential(s) in tracked files: ${resumir(achados.map(onde))}${cobertura}` +
+        ' — deleting the line is not enough, what is in history has to be ROTATED' +
+        (paraOlhar ? ` · not counted, to look at: ${paraOlhar}` : '')
       )
     },
   },

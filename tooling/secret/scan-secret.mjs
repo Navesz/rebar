@@ -407,6 +407,147 @@ function valorDoVao(trecho) {
 }
 
 /**
+ * HOLE 14 — A VALUE THAT SAYS IT IS NOT A CREDENTIAL, in five shapes no exemption
+ * above could read. Measured on 2026-12-24 on three public repositories: 87
+ * findings, and the 10 of `sindresorhus/ky` and `simonw/llm` were all false. The
+ * output told each of them to ROTATE a credential nobody has.
+ *
+ * Every test below reads the MATCHED VALUE and nothing else of the line, for the
+ * reason HOLE 2 gives. The first four release the value wherever it is; the
+ * fifth, `valorSeDeclara`, only lowers it to a printed warning, and only where
+ * examples live.
+ *
+ * FIRST: a vendor prefix whose body is one repeated character, which is how the
+ * vendor's own documentation draws it (`ghp_XXXX…`, 40 characters long, five times
+ * in one file of claude-code-action). `\bxxx+\b` never matched there: `_` is a word
+ * character, so there is no boundary between it and the X.
+ */
+const PREFIXO_DE_FORNECEDOR =
+  /^(?:gh[pousr]_|github_pat_|gl(?:pat|dt|rt|cbt|ptt|soat)-|xox[baprse]-|AIza|GOCSPX-|[sr]k_(?:live|test)_|SG\.|npm_|hf_|AKIA|ASIA|sk-(?:[a-z]{2,6}-)?(?:api\d\d-|v\d-)?)/
+
+function corpoRepetido(valor) {
+  const prefixo = PREFIXO_DE_FORNECEDOR.exec(valor)
+  if (!prefixo) return false
+  return /^(.)\1{7,}$/i.test(valor.slice(prefixo[0].length).replace(/[-_.]/g, ''))
+}
+
+/**
+ * SECOND: a value cut by an ellipsis, `"sk-ant-api03-..."`. PLACEHOLDER only knew
+ * four dots, and people type three. A token with its end missing opens nothing;
+ * the limit on what is still visible keeps out a long value with dots glued to
+ * its end. Only for the `token` class: a person can type a password that ends in
+ * dots, a machine does not generate one.
+ */
+const VISIVEL_DE_UM_CORTE = 24
+function valorCortado(valor) {
+  const m = /^(.*?)(?:\.{3,}|…)$/.exec(valor)
+  return m !== null && m[1].length < VISIVEL_DE_UM_CORTE
+}
+
+/**
+ * THIRD: a value that is only a shell variable, `password="$GH_TOKEN"`. PLACEHOLDER
+ * knew `${NAME}` and `$(command)`. It is a reference when the name reads as one: an
+ * environment name with an underscore, or a name that says it holds a credential
+ * (`$password`, `$dbToken`, `$PGPASSWORD`). `$ECRET2024` is neither, and a person
+ * may well have typed it as a password.
+ */
+function soUmaVariavel(valor) {
+  const m = /^\$([A-Za-z_][A-Za-z0-9_]*)$/.exec(valor)
+  if (!m) return false
+  return (
+    /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(m[1]) ||
+    classeDoIdentificador(m[1]) !== null ||
+    /(?:PASSWORD|PASSWD|SECRET|TOKEN)$/.test(m[1])
+  )
+}
+
+/**
+ * FOURTH: an `sk-` whose body is words. `sk-stored-openai-key-must-not-leak` is a
+ * sentinel in a test that proves the key does not leak, and the pattern of the
+ * rule accepts any 20 characters with hyphens in them. Letters of ONE case, no
+ * digit, at least two words, none of them long enough to be a run of random
+ * characters. A key is random: `sk-lf-` plus a UUID has no capital letter and no
+ * long run either, and its digits are what keep it a finding.
+ */
+const soPalavras = (corpo) =>
+  /^(?:[a-z]{1,15}(?:[-_]+[a-z]{1,15})+|[A-Z]{1,15}(?:[-_]+[A-Z]{1,15})+)$/.test(corpo)
+
+/**
+ * FIFTH, and the weak one: a value that NAMES ITSELF. ky documents its search
+ * parameters with a token that is the word "secret" and 123, and its tests send a
+ * Bearer header whose token is "expired-token". Whole words of ordinary casing,
+ * one of them the name of a credential, and at most a short number with them.
+ *
+ * That alone proves nothing: `secret123` in `src/db.ts` is a real password, and a
+ * bad one. So the scanner releases nothing here. It changes the finding into a
+ * WARNING, and only for the rules that read an assignment, only in a test, a
+ * document or a comment (`lugarDeExemplo`). The place alone proves nothing either,
+ * and the `hardcoded-secret__value-is-the-word` case holds that side: a passphrase
+ * of three words in a test names no credential and stays a finding, and so does
+ * every value of real shape and every vendor token.
+ */
+const NOMES_DE_CREDENCIAL = new Set(
+  (
+    'password passwd passphrase pass pwd secret token key credential credentials bearer auth jwt ' +
+    'apikey apitoken senha segredo chave credencial credenciais'
+  ).split(' '),
+)
+
+function valorSeDeclara(valor) {
+  // A line written in source as a string ends in the two characters of an escape.
+  const v = valor.replace(/(?:\\[nrt])+$/, '')
+  if (v.length > 40 || !/^[A-Za-z0-9_.-]+$/.test(v)) return false
+  const pedacos = v.match(/[0-9]+|[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[A-Z]/g) ?? []
+  const palavras = pedacos.filter((p) => !/^[0-9]/.test(p)).map((p) => p.toLowerCase())
+  const numeros = pedacos.length - palavras.length
+  return (
+    numeros <= 2 &&
+    pedacos.every((p) => (/^[0-9]/.test(p) ? p.length <= 4 : p.length >= 2 && p.length <= 14)) &&
+    palavras.every((p) => p.length < 4 || /[aeiouy]/.test(p)) &&
+    palavras.some((p) => NOMES_DE_CREDENCIAL.has(p))
+  )
+}
+
+const RE_ARQUIVO_DE_TESTE =
+  /(?:^|\/)(?:tests?|__tests__|specs?|testes?|provas?|proofs?|fixtures|__mocks__)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec|teste|prova)\.[^/]+$/i
+const RE_DOCUMENTO = /\.(?:md|mdx|markdown|rst|adoc)$/i
+/** A line that is a comment from its first character, in the languages that have one. */
+const RE_LINHA_DE_COMENTARIO = /^\s*(?:\/\/|\/\*|\*(?!\/)|#|<!--|--\s)/
+const RE_LINGUAGEM_DE_CHAVES =
+  /\.(?:[cm]?[jt]sx?|java|kts?|scala|go|rs|c|h|cc|cpp|hpp|cs|php|swift|dart|css|scss|less|vue|svelte)$/i
+
+/**
+ * Whether line `indice` is inside a block comment that opened on an earlier line.
+ * ky writes its JSDoc without a `*` at the start of each line, so the line itself
+ * does not say it. The opener has to START its line: `'src/**' + '/*.ts'` spells one
+ * inside a string, and would turn the rest of a file into a comment.
+ */
+const LINHAS_DE_UM_COMENTARIO = 400
+function dentroDeBloco(caminho, { linhas, indice }) {
+  if (!RE_LINGUAGEM_DE_CHAVES.test(caminho)) return false
+  const ate = Math.max(0, indice - LINHAS_DE_UM_COMENTARIO)
+  for (let k = indice - 1; k >= ate; k--) {
+    if (linhas[k].includes('*/')) return false
+    if (/^\s*\/\*/.test(linhas[k])) return true
+  }
+  return false
+}
+
+const lugarDeExemplo = (caminho, linha, contexto) =>
+  RE_ARQUIVO_DE_TESTE.test(caminho) ||
+  RE_DOCUMENTO.test(caminho) ||
+  RE_LINHA_DE_COMENTARIO.test(linha) ||
+  dentroDeBloco(caminho, contexto)
+
+/** Key and value of a span that an `atribui` rule matched, quotes and auth scheme off. */
+function atribuicaoDoVao(trecho) {
+  const m = /^([^:=]*?)\s*[:=]\s*["'`]?\s*(?:(?:Bearer|Basic|Token)\s+)?([\s\S]*?)["'`]?\s*$/i.exec(
+    trecho,
+  )
+  return m ? { chave: m[1], valor: m[2] } : null
+}
+
+/**
  * HOLE 13, second shape — A PEM WHOSE BODY IS AN ELLIPSIS.
  *
  * The other two of dotenv's ten are `README.md:122` and `:132`, and both are the
@@ -577,6 +718,9 @@ function contextoFala(linha, inicio, fim, padrao) {
  * `sensivel: false` = the matched span is not the secret itself (a PEM header is
  * public), so it can be printed whole in the log.
  *
+ * `atribui: true` = the span is a key and the value it is given, so HOLE 14 can
+ * read the value on its own.
+ *
  * Order matters: whoever matches first keeps the interval, and an interval
  * already taken does not become a second finding. That is what makes
  * `token: "ghp_…"` yield ONE finding (github-token) instead of two.
@@ -651,6 +795,7 @@ const REGRAS = [
     nome: 'chave-de-api',
     alta: true,
     padrao: /(?<![A-Za-z0-9])sk-(?:ant-|proj-|or-)?[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
+    filtrar: (casamento) => !soPalavras(casamento[0].slice('sk-'.length)),
   },
   {
     nome: 'jwt',
@@ -697,12 +842,14 @@ const REGRAS = [
   },
   {
     nome: 'senha-em-conexao',
+    atribui: true,
     padrao: /\b(?:password|pwd)\s*=\s*[^;\s"'<${]{6,}/gi,
   },
   {
     // Key matched as a whole identifier (HOLE 4). `filtrar` decides whether that
     // identifier is a credential one by looking at the words that make it up.
     nome: 'credencial-atribuida',
+    atribui: true,
     padrao: /([A-Za-z_$][A-Za-z0-9_$.-]{0,60})\s*[:=]\s*(["'`])([^"'`\r\n]{8,}?)\2/g,
     filtrar: (casamento) => {
       const classe = classeDoIdentificador(casamento[1])
@@ -728,6 +875,7 @@ const REGRAS = [
     // the quoted version that accepts 8 — without the quotes there is no
     // delimiter, so the cut is more expensive and the floor rises to compensate.
     nome: 'credencial-atribuida-sem-aspas',
+    atribui: true,
     padrao: /([A-Za-z_$][A-Za-z0-9_$.-]{0,60})\s*[:=]\s*([A-Za-z0-9+/_=.~-]{16,})(?=[\s;,)\]}]|$)/g,
     filtrar: (casamento) => {
       const classe = classeDoIdentificador(casamento[1])
@@ -736,6 +884,7 @@ const REGRAS = [
   },
   {
     nome: 'cabecalho-autorizacao',
+    atribui: true,
     padrao:
       /\b(?:Authorization|Proxy-Authorization)\s*[:=]\s*["'`]?\s*(?:Bearer|Basic|Token)\s+[A-Za-z0-9+/=_.-]{12,}/gi,
   },
@@ -948,7 +1097,7 @@ function lerDoDisco(caminho) {
 
 /**
  * `contexto` is `{ linhas, indice }` — the file's lines and which one this is —
- * and only the PEM rule reads it. It exists because the evidence that a PEM is
+ * and here only the PEM rule reads it. It exists because the evidence that a PEM is
  * an example is NOT in the span: the span is the header, and the body is on the
  * lines below. Everything else here decides on the span alone, which is the fix
  * for HOLE 2 and does not change.
@@ -957,8 +1106,10 @@ function ehPlaceholder(regra, linha, inicio, fim, contexto) {
   const trecho = linha.slice(inicio, fim)
   // Exact literals, ahead of everything, and the only disabler an `alta` rule
   // accepts besides PLACEHOLDER_FORTE. See EXEMPLOS_PUBLICADOS.
-  if (EXEMPLOS_PUBLICADOS.has(trecho) || EXEMPLOS_PUBLICADOS.has(valorDoVao(trecho))) return true
+  const valor = valorDoVao(trecho)
+  if (EXEMPLOS_PUBLICADOS.has(trecho) || EXEMPLOS_PUBLICADOS.has(valor)) return true
   if (PLACEHOLDER_FORTE.test(trecho)) return true
+  if (corpoRepetido(trecho) || (valor !== null && corpoRepetido(valor))) return true
   if (regra.nome === 'chave-privada') {
     return pemElidido(corpoDePem(contexto?.linhas, contexto?.indice ?? -1, linha, fim))
   }
@@ -967,6 +1118,11 @@ function ehPlaceholder(regra, linha, inicio, fim, contexto) {
   // otherwise wrapping the credential in signs would be enough to hide it.
   if (regra.alta) return false
   if (PLACEHOLDER.test(trecho)) return true
+  if (regra.atribui) {
+    const a = atribuicaoDoVao(trecho)
+    if (a && soUmaVariavel(a.valor)) return true
+    if (a && valorCortado(a.valor) && classeDoIdentificador(a.chave) !== 'senha') return true
+  }
   const antes = linha.slice(0, inicio)
   const depois = linha.slice(fim)
   if (/<[^<>]*$/.test(antes) && /^[^<>]*>/.test(depois)) return true
@@ -1166,6 +1322,14 @@ function varrerLinha(caminho, numero, linha, apenasAlta, achados, relatorio, con
     if (projetada) {
       const invisiveis = rotulosEntre(projetada.removidos, inicio, fim)
       if (invisiveis.length) achado.invisiveis = invisiveis
+    }
+    if (
+      regra.atribui &&
+      !achado.invisiveis &&
+      valorSeDeclara(atribuicaoDoVao(casado)?.valor ?? '') &&
+      lugarDeExemplo(caminho, linha, contexto)
+    ) {
+      achado.fraco = true
     }
     daLinha.push({ achado, inicio, fim, regra: regra.nome })
   }
@@ -1375,7 +1539,7 @@ const relatorio = {
   marcadoresRecusados: [],
   varridos: 0,
 }
-const achados = []
+const todos = []
 
 /**
  * HOLE 9. Where a `caso.json` means "proof material below". A LITERAL COPY of
@@ -1519,7 +1683,7 @@ for (const item of itens) {
   const { caminho } = item
   if (!ehArquivoDeAmbiente(caminho)) aLer.push(item)
   else if (ehMaterialDeProva(caminho)) relatorio.provas.push(`${caminho} (env-committed)`)
-  else achados.push({ caminho, linha: 0, coluna: 0, regra: 'env-committed', trecho: caminho })
+  else todos.push({ caminho, linha: 0, coluna: 0, regra: 'env-committed', trecho: caminho })
 }
 
 /**
@@ -1569,15 +1733,15 @@ for (const { caminho, dados, tamanho, motivo } of conteudosDoIndice(aLer)) {
     }
   }
   relatorio.varridos += 1
-  achados.push(...varrerArquivo(caminho, dados))
+  todos.push(...varrerArquivo(caminho, dados))
 
   if (soStaged || !(noDisco.has(caminho) || ehPonteiroLfs(dados))) continue
   const doDisco = lerDoDisco(caminho)
   if (doDisco === null) continue
   // Its own counters: the file was already counted, in the version git holds.
   const relato = { binarios: [], provas: [], liberados: [] }
-  const ja = new Set(achados.map((a) => `${a.caminho}\0${a.linha}\0${a.coluna}\0${a.regra}`))
-  achados.push(
+  const ja = new Set(todos.map((a) => `${a.caminho}\0${a.linha}\0${a.coluna}\0${a.regra}`))
+  todos.push(
     ...varrerArquivo(caminho, doDisco, relato).filter(
       (a) => !ja.has(`${a.caminho}\0${a.linha}\0${a.coluna}\0${a.regra}`),
     ),
@@ -1589,6 +1753,13 @@ for (const { caminho, dados, tamanho, motivo } of conteudosDoIndice(aLer)) {
 // `--staged` the 8 MiB ceiling is the exception: there it is a budget the hook
 // chose, printed as a warning, and tracked mode reads the same blob whole.
 const naoVerificados = relatorio.ilegiveis.length
+
+// The fifth shape of HOLE 14 leaves the count and not the report: a warning that
+// disappears is an exemption nobody can check.
+const achados = todos.filter((a) => !a.fraco)
+const fracos = todos
+  .filter((a) => a.fraco)
+  .map(({ caminho, linha, coluna, regra }) => ({ caminho, linha, coluna, regra }))
 
 function imprimirLista(rotulo, itens) {
   if (itens.length === 0) return
@@ -1606,6 +1777,9 @@ if (comoJson) {
         varridos: relatorio.varridos,
         naoVerificados,
         achados,
+        // `{caminho, linha, coluna, regra}`: values that name themselves, in a test, a
+        // document or a comment. They do not enter `total` and do not fail the run.
+        fracos,
         pulos: {
           truncados: relatorio.truncados,
           ilegiveis: relatorio.ilegiveis,
@@ -1634,7 +1808,8 @@ if (comoJson) {
     (relatorio.provas.length ? ` · ${relatorio.provas.length} proof fixture(s) not charged` : '') +
     (relatorio.liberados.length
       ? ` · ${relatorio.liberados.length} finding(s) released by rebar-segredo-ok`
-      : '')
+      : '') +
+    (fracos.length ? ` · ${fracos.length} stand-in value(s) not charged` : '')
 
   // ─── The ⚠, and why it exists (finding of 02/09) ───────────────────────────
   //
@@ -1663,8 +1838,21 @@ if (comoJson) {
     imprimirLista('not scanned', relatorio.ilegiveis)
   }
 
+  const avisoDosFracos = () => {
+    if (fracos.length === 0) return
+    console.error(
+      `  ⚠ ${fracos.length} value(s) that name themselves as a stand-in, in a test, a document ` +
+        'or a comment — not charged; look once',
+    )
+    imprimirLista(
+      'stand-in values',
+      fracos.map((a) => `${a.caminho}:${a.linha}:${a.coluna}  ${a.regra}`),
+    )
+  }
+
   if (achados.length === 0 && naoVerificados === 0) {
     console.log(`${resumo} · no findings.`)
+    avisoDosFracos()
     avisoDoNaoLido()
   } else {
     console.error(resumo)
@@ -1681,6 +1869,7 @@ if (comoJson) {
       // because the `secret` step warns on ⚠ and a green run must stay quiet.
       imprimirLista('caso.json not honoured as a proof marker', relatorio.marcadoresRecusados)
     }
+    avisoDosFracos()
     avisoDoNaoLido()
     if (achados.length === 0) {
       console.error(

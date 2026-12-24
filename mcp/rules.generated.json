@@ -10,12 +10,12 @@
     },
     {
       "arquivo": "tooling/security/index.mjs",
-      "sha256": "b79c4072eec65a78a2550c1169f0e2f61d2d8c741b393e02e6826dfb44dc7499",
+      "sha256": "20b4299f7837555f3468104f7520644e2ef1cba4da322efced03475da5ba529b",
       "daqui": "the security rules and the why of each one"
     },
     {
       "arquivo": "verify.config.mjs",
-      "sha256": "4b1debc8da6979e6356f50a7329f950aef778bc158de94047ea56068b94b2fc6",
+      "sha256": "6db632b795edcb85929bcefd5d8d1a6028a827fa98d59aa886a620307769b6d0",
       "daqui": "the gate steps, in order"
     },
     {
@@ -25,8 +25,8 @@
     },
     {
       "arquivo": "tooling/rebar-check/proofs/cases · tooling/security/proofs/cases/",
-      "sha256": "cf16de77ef636b21e8e64f899d937712588c2a9fd47541292bd6ff7b6da9c1c5",
-      "daqui": "the why of each of the 203 proof cases"
+      "sha256": "9e29726997b822cf7ae957ca8fb4a39f685e36913f83b4c845218f32aeb1cbb5",
+      "daqui": "the why of each of the 209 proof cases"
     },
     {
       "arquivo": "new/index.mjs",
@@ -1364,27 +1364,27 @@
       "nivel": "N5",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 326
+        "linha": 332
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 331,
+          "linha": 337,
           "texto": "The most common class in the whole inventory: a versioned secret shows up in 7 of the 16 videos. This is its cheapest slice — a `git ls-files`."
         },
         {
           "onde": "cabecalho",
-          "linha": 334,
+          "linha": 340,
           "texto": "It is NOT the secret scanner, which already exists in `tooling/secret/`. That one looks at the staged CONTENT; this one looks at the tracked NAME. They are different findings: a `.env` can be tracked and empty today and get the key tomorrow with nobody noticing, because the file already went through review."
         },
         {
           "onde": "cabecalho",
-          "linha": 340,
+          "linha": 346,
           "texto": "False positive predicted and excluded: `.env.example`, `.env.sample`, `.env.template`, `.env.dist` and `.env.exemplo` are the FIX for this flaw, not the flaw. A repository that documents its variables in a tracked `.env.example` is doing the right thing."
         },
         {
           "onde": "cabecalho",
-          "linha": 345,
+          "linha": 351,
           "texto": "N5 and not N1 because the fix after the commit is not deleting the file: it is rotating the credential. The place to block is before the commit exists."
         }
       ],
@@ -1405,32 +1405,32 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 365
+        "linha": 371
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 370,
+          "linha": 376,
           "texto": "The cheapest gap the inventory audit found, and it was not even in the inventory: no video showed it, but it is the most deterministic pattern there is in a repository built with AI."
         },
         {
           "onde": "cabecalho",
-          "linha": 374,
+          "linha": 380,
           "texto": "Every literal in this list is a HUMAN DECISION recorded on one line — somebody turned a protection off so the demo would stop erroring, and never turned it back on. There is no dataflow, no schema, no proof of absence: the literal is there or it is not. That is why the false positive tends to zero and the finding explains itself."
         },
         {
           "onde": "cabecalho",
-          "linha": 380,
+          "linha": 386,
           "texto": "It brings CSRF (CWE-352, third in the CWE Top 25) into the module, which would otherwise be left with no rule at all."
         },
         {
           "onde": "cabecalho",
-          "linha": 383,
+          "linha": 389,
           "texto": "FALSE POSITIVE PREDICTED AND HANDLED: the very file that documents these patterns — this one — would match every one of them. That is what `semComentarioNemImport` solves (I7), and it is the reason the body is read without comments."
         },
         {
           "onde": "implementacao",
-          "linha": 389,
+          "linha": 395,
           "texto": "Source already comes with the text; config and workflow need a read. THE MATCHED TEXT, and not a copy of it typed into the table. The output reads as before -- `rejectUnauthorized: false — TLS without ...` -- except that the literal is now what IS in the audited file, with the spacing it really has. DEBUG on only counts alongside an open host: `DEBUG = True` by itself is the development default, and flagging it paints every settings.py."
         }
       ],
@@ -1483,42 +1483,42 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 425
+        "linha": 431
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 430,
+          "linha": 436,
           "texto": "Third most common class in the inventory — 4 of the 16 videos. Chosen ahead of `mass-assignment`, which shows up in 5, for a cost reason: mass assignment only decides severity by reading the privileged column of the schema, which demands a `schema.prisma` or SQL parser. This one is textual all the way through."
         },
         {
           "onde": "cabecalho",
-          "linha": 436,
+          "linha": 442,
           "texto": "TWO SIGNALS, and both need bilingual vocabulary:"
         },
         {
           "onde": "cabecalho",
-          "linha": 438,
+          "linha": 444,
           "texto": "(a) direct comparison — `u.password === req.body.password`, or the same with `senha`. If the comparison is `===`, it never went through a KDF: bcrypt, argon2 and scrypt return a hash with the salt embedded and demand `compare`."
         },
         {
           "onde": "cabecalho",
-          "linha": 443,
+          "linha": 449,
           "texto": "(b) fast hash on an authentication path — `createHash('sha256')`, `md5`, `sha1`. Fast is the defect: what protects a password is being slow."
         },
         {
           "onde": "cabecalho",
-          "linha": 447,
+          "linha": 453,
           "texto": "FALSE POSITIVE PREDICTED AND EXCLUDED: LEGITIMATE PRE-HASH. `bcrypt` silently truncates at 72 bytes, and the recommended defense is to feed a sha256 of the password into bcrypt. A file that does `bcrypt.hash(sha256(senha))` is RIGHT, and flagging it would punish whoever knows the problem. That is why signal (b) only counts where there is no slow primitive in the same file."
         },
         {
           "onde": "implementacao",
-          "linha": 458,
+          "linha": 464,
           "texto": "BILINGUAL vocabulary. See the note at the top: the English-only list is blind in exactly the repositories this module exists to audit. `senha` stays in Portuguese because it is what the rule LOOKS FOR inside third-party Brazilian code — translating it blinds the detector."
         },
         {
           "onde": "implementacao",
-          "linha": 463,
+          "linha": 469,
           "texto": "`rebar-segredo-ok:` is not prose either: it is the escape token `tooling/secret/scan-secret.mjs` matches, and renaming it voids every escape already written in the audited repositories. Only the justification after the colon is English — the token demands a reason that starts with a character neither whitespace nor default-ignorable, right after the finding and within 256 characters of it, and it gets both."
         }
       ],
@@ -1539,53 +1539,58 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 498
+        "linha": 504
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 503,
+          "linha": 509,
           "texto": "THE MEASUREMENT THAT OPENED THIS RULE. A repository was built with four credentials of real shape — an AWS access key, a GitHub token, an LLM API key, and the assignment of a literal to an `apiKey` constant, which is the exact shape of a live one found in a public repository today. Both rulers were run against it:"
         },
         {
           "onde": "cabecalho",
-          "linha": 509,
+          "linha": 515,
           "texto": "rebar-security . 2 of 2, 1 not applicable, EXIT 0 — saw nothing rebar . none of the 23 rules mentions a credential"
         },
         {
           "onde": "cabecalho",
-          "linha": 512,
+          "linha": 518,
           "texto": "The detector that catches all four already existed and worked: `tooling/secret/scan-secret.mjs` exited 1 with 4 findings on the same tree. It was simply not a rule of either ruler — it ran only as an internal step of rebar's own gate, and as the pre-commit hook of the generated project."
         },
         {
           "onde": "cabecalho",
-          "linha": 518,
+          "linha": 524,
           "texto": "WHY THAT GAP IS THE WHOLE POINT, AND WHY THE LEVEL IS N4. The hook is N5, and N5 is the level `docs/PLANO.md` describes as the one the agent removes WITH NO DIFF AT ALL: `git commit --no-verify` and the scan never happened. What the generated project's CI runs is `npm run verificar`, `npx rebar .` and `npx rebar-security .` — and until this rule none of the three read a single byte looking for a credential. So a secret committed with `--no-verify` reached main with CI green. The mother rule of the taxonomy says a rule that can go down a level must go down: N4 blocks the merge and survives the flag, and this rule is the same scan standing there."
         },
         {
           "onde": "cabecalho",
-          "linha": 529,
+          "linha": 535,
           "texto": "IT DETECTS NOTHING OF ITS OWN. Every pattern, every placeholder list and the `rebar-segredo-ok:` escape come from the scanner, run as a subprocess — see the note above `VARREDOR`. Derived, never duplicated: a second copy of those patterns would drift from the hook's, and then the commit and the merge would disagree about what a credential is."
         },
         {
           "onde": "implementacao",
-          "linha": 540,
-          "texto": "ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A repository where git tracks nothing has no credential to hide, and the class leaves the denominator (I4). A repository where the scanner READ NOTHING it tried to read is a different thing entirely — the measurement failed, and laundering that into `na` is exactly the move that once took a repository from 9 of 10 to 6 of 6. It goes out as a broken ruler. The scanner reports paths relative to the GIT ROOT it discovers from its cwd; `lerRepo` reports them relative to the TARGET. The two coincide only when the target is the root, which is the usual call and not the only one. `--show-prefix` is the translation between the two, and without it a target one folder down would be judged by findings from outside itself, with paths that do not exist in it. PROOF MATERIAL, BY THE MARKER THE TOOLKIT ALREADY USES. This repository tracks case files stuffed with credentials that are fake on purpose, including the `fail/` trees that exist to prove THIS rule fails what it should."
+          "linha": 545,
+          "texto": "The scanner reports paths relative to the GIT ROOT it discovers from its cwd; `lerRepo` reports them relative to the TARGET. The two coincide only when the target is the root, which is the usual call and not the only one. `--show-prefix` is the translation between the two, and without it a target one folder down would be judged by findings from outside itself, with paths that do not exist in it. PROOF MATERIAL, BY THE MARKER THE TOOLKIT ALREADY USES. This repository tracks case files stuffed with credentials that are fake on purpose, including the `fail/` trees that exist to prove THIS rule fails what it should."
         },
         {
           "onde": "implementacao",
-          "linha": 569,
+          "linha": 562,
           "texto": "The scanner itself now exempts only VALIDATED roots: a tracked `caso.json` with the schema, under a literal proof root, read from the index under `--staged` (HOLE 9 of its header). `r.ignorados.raizesDeProva` is the same validation done by `semFixtures`. So \"a `mkdir` plus an empty object does not hide a key\" is now true of BOTH — and it was false until that change: on the previous scanner, an empty untracked caso.json made this rule pass (measured, and locked by the `hardcoded-secret__marker-outside-root` case)."
         },
         {
           "onde": "implementacao",
-          "linha": 578,
+          "linha": 571,
           "texto": "WHAT THIS FILTER IS, measured and not assumed: an EXEMPTION, not a lock. It can only remove findings, and at the git root it is a no-op — with it deleted, this rule still passou on rebar, because the scanner already dropped every proof-fixture finding. It changes a verdict only when the target is NOT the git root (rebar vendored under a subfolder, say): the scanner's roots are relative to the git root, `lerRepo`'s to the target."
         },
         {
           "onde": "implementacao",
-          "linha": 585,
-          "texto": "`.rebarignore` is deliberately NOT honoured. It is a declared bypass for vendor and generated material, and style debt is not a credential: one committed under an ignored prefix leaks in the clone exactly like any other. The scanner refuses folder exclusions for the same reason. Location and rule NAME, never the matched text. The scanner already redacts what it prints because its output goes to a CI log; this one goes to a CI log too, and into `--json`, and the position is enough to find the line without carrying the credential one hop further. Passed, with a hole named. There is no fourth state and there should not be one, but \"I scanned everything\" and \"I did not read these N\" are two different claims and the rule was only able to make the first."
+          "linha": 578,
+          "texto": "`.rebarignore` is deliberately NOT honoured. It is a declared bypass for vendor and generated material, and style debt is not a credential: one committed under an ignored prefix leaks in the clone exactly like any other. The scanner refuses folder exclusions for the same reason. Location and rule NAME, never the matched text. The scanner already redacts what it prints because its output goes to a CI log; this one goes to a CI log too, and into `--json`, and the position is enough to find the line without carrying the credential one hop further. THE SCANNER'S SECOND TIER, and it is a warning here too: a value that names itself (the word \"secret\" and a number, \"expired-token\") in a test, a document or a comment. Measured on sindresorhus/ky, 8 of 8 findings were that, and the rule told the project to rotate them. It says where they are and leaves the verdict alone; the same value in production code is still a finding, and a vendor token or a value of real shape is one anywhere. ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A repository where git tracks nothing has no credential to hide, and the class leaves the denominator (I4). One where the scanner could not read everything it tried to read is a different thing entirely: the measurement failed, and laundering that into `na` is exactly the move that once took a repository from 9 of 10 to 6 of 6. It goes out as a broken ruler."
+        },
+        {
+          "onde": "implementacao",
+          "linha": 617,
+          "texto": "ONE unread file is enough. Until issue #47 only \"read NONE of them\" broke the rule, and \"read part of them\" passed with a nota: 2 of 28 public repositories got that pass, one of them over an 18 MB file read in its first 8 MiB. The scanner now reads every tracked blob whole, so an unread one is a damaged object database and not a file that is merely large, and nobody has to choose between the two sentences any more."
         }
       ],
       "provas": [
@@ -1608,10 +1613,40 @@
           "porque": "Two more of dotenv's ten findings are `README.md:122` and `:132`, and both are the same documented example: a `PRIVATE_KEY=` whose value opens with the BEGIN RSA PRIVATE KEY line, closes with the END one, and whose body between them is literally elided with `...`. There is no key there. The `chave-privada` rule matches the OPENING LINE and only it -- which is right, that line is public and is what makes the finding cheap to spot -- but it means the span handed to the placeholder is that line, which is never a placeholder, and the evidence is in the BODY, on other lines. That is why the placeholder now takes the file's lines. THE TEST IS ABOUT SHAPE, NOT ABOUT VOCABULARY, and both halves have to hold: key material is base64 in long runs, an elision is short runs plus an ellipsis. The fail side is the same document, the same two fences and the same two spellings -- and it carries an ellipsis TOO, in the middle of a body of real shape, which is what a person does when they paste a real key into documentation and cut the middle out. Those 64-character lines are still key material and the finding stands. Whoever keeps only the ellipsis test and drops the run test turns that fail side green; whoever drops the whole mechanism turns the pass side red."
         },
         {
+          "caso": "hardcoded-secret__elided-token",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on anthropics/claude-code-action at d5bb3f4: docs/security.md:289 is `anthropic_api_key: \"sk-ant-api03-...\"`, a sentence that shows what NOT to write, and the rule reported it as a credential. The list of placeholders knew an ellipsis of four dots, and people type three. The pass side is that line. The fail side keeps the three dots and puts a whole 32-character key in front of them, which is what a person does when they paste a key and add dots by hand: what decides is how much of the value is still visible, and not the presence of an ellipsis."
+        },
+        {
           "caso": "hardcoded-secret__marker-outside-root",
           "aprovar": "passou",
           "reprovar": "reprovou",
-          "porque": "Until 2026-09-13 the secret scanner exempted every file below ANY caso.json on disk, in any ancestor folder, even under --staged: an empty, untracked caso.json hidden by .git/info/exclude, or a directory named caso.json, took every finding below it out of the scan in both modes, and hardcoded-secret passed with it. The fail side is a schema-valid src/caso.json OUTSIDE the two literal proof roots, beside one vendor-shaped value (the same synthetic literal the sibling case already commits): a scanner that goes back to 'any ancestor caso.json' turns it green. The pass side is the same marker beside a value read from process.env, so a rule that failed any tree holding a caso.json goes red. Every file here is tracked on disk and none comes from gerados: tracked mode reads the disk, so an index-only fixture would not be read at all and the fail side would come out passed with a coverage note, the wrong verdict."
+          "porque": "Until 2026-09-13 the secret scanner exempted every file below ANY caso.json on disk, in any ancestor folder, even under --staged: an empty, untracked caso.json hidden by .git/info/exclude, or a directory named caso.json, took every finding below it out of the scan in both modes, and hardcoded-secret passed with it. The fail side is a schema-valid src/caso.json OUTSIDE the two literal proof roots, beside one vendor-shaped value (the same synthetic literal the sibling case already commits): a scanner that goes back to 'any ancestor caso.json' turns it green. The pass side is the same marker beside a value read from process.env, so a rule that failed any tree holding a caso.json goes red."
+        },
+        {
+          "caso": "hardcoded-secret__repeated-body",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on anthropics/claude-code-action at d5bb3f4: five comments of src/github/utils/sanitizer.ts draw each GitHub token format the way GitHub does, a prefix and 36 times the letter X, and the rule told the project to rotate all five. The word xxx was already an exemption, between word boundaries, and an underscore is a word character, so it could never match right after `ghp_`. The pass side is that comment. The fail side is the same comment with a body of real shape. The exemption reads the body and asks for ONE character repeated to the end: whoever loosens it to \"has a run of X\" releases a real token that happens to hold one."
+        },
+        {
+          "caso": "hardcoded-secret__sentinel-words",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on simonw/llm at 57cacca: tests/test_openai_key_leaks.py plants two sentinels, an `sk-` followed by the words stored, openai, key, must, not and leak, and asserts they never reach the output. The `sk-` pattern takes any 20 characters with hyphens in them, so the test that proves a key does not leak was reported as a leaked key. The pass side is that sentinel. The fail side is a key of a shape that has no capital letter and no long run of characters either, a prefix and a UUID, the way Langfuse writes its secret keys: its digits are what separates it from words, and whoever asks for capitals and digits together, or for a long run, releases every key of that vendor."
+        },
+        {
+          "caso": "hardcoded-secret__shell-variable",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on anthropics/claude-code-action at d5bb3f4: src/github/operations/git-config.ts:127 writes a git credential helper, `echo password=\"$GH_TOKEN\"`. A value read from the environment is the FIX for this flaw. The placeholder list knew `${NAME}` and `$(command)` and not the plain `$NAME`. The pass side is that line. The fail side changes only the value, to a word that opens with a dollar sign because a person replaced the S of a password with it: the name has to read as a variable, in capitals with an underscore or naming a credential, or the dollar sign becomes a way out."
+        },
+        {
+          "caso": "hardcoded-secret__stand-in",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on sindresorhus/ky at 1feef4d: 8 findings and none true, the value secret123 in the readme and in a JSDoc block, and a Bearer header whose token is the word expired-token in four tests. The output told the project to rotate them. A value that names itself as a credential is a stand-in in a test, a document or a comment, and there it is a warning with its position printed, never a silence. The pass side is that value in a test. The fail side is the SAME line in src/, where it is a real password and a bad one: the value alone releases nothing. The other half, a value of real shape in a test, is locked by the `value-is-the-word` case. Whoever keys the warning on the folder alone turns that one green; whoever keys it on the value alone turns this fail side green."
         },
         {
           "caso": "hardcoded-secret__value-is-the-word",
@@ -1635,27 +1670,27 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 628
+        "linha": 643
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 633,
+          "linha": 648,
           "texto": "A model reads code points and a pull request shows glyphs. The Default_Ignorable_Code_Point set (4174 code points in UCD 17.0.0) is the part of Unicode a renderer may draw as nothing, so a line of an agent instruction file can carry a sentence no reviewer sees: tag characters spell ASCII one for one, bidi overrides reorder what the reviewer reads (Trojan Source, CVE-2021-42574), a Hangul filler is a valid identifier that looks empty, and the GlassWorm loader hid in runs of variation selectors."
         },
         {
           "onde": "cabecalho",
-          "linha": 642,
+          "linha": 657,
           "texto": "It reads what git will hand out, not the disk: stage-0 index blobs decoded by their byte order mark, every tracked path and symlink target as a name, every commit message reachable from HEAD, and a second pass over the escapes JSON, YAML and TOML decode by themselves. No proof root, template root or `.rebarignore` hides anything from it."
         },
         {
           "onde": "cabecalho",
-          "linha": 648,
+          "linha": 663,
           "texto": "The exemptions exist because a measurement demanded each one: RGI emoji sequences (rebar's own docs carry 25 warning signs with a presentation selector), script joiners in the scripts that write words with them, a joiner right after a virama on a letter of its script outside code (the Unicode security profile allows that context, and legacy Malayalam and Bengali end words with it), right-to-left marks on lines that are already right-to-left. Agent files and names keep only the joiner between two letters of one script, the Indic conjunct joiners around a virama, and the lone mark on a right-to-left line, which Persian, Arabic and the Indic scripts need. What is left in a repository goes into `.rebar-injection-allowlist` by blob id or commit id."
         },
         {
           "onde": "cabecalho",
-          "linha": 661,
+          "linha": 676,
           "texto": "N4 for the reason hardcoded-secret gives: a hook is removed with no diff, and CI on the merge is the level that survives it. A pass means no known signature matched, never that the repository is free of prompt injection."
         }
       ],
@@ -1742,22 +1777,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 669
+        "linha": 684
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 674,
+          "linha": 689,
           "texto": "A C0 or C1 control in a tracked text file acts on the terminal that prints it: a colour sequence conceals what follows, a backspace or a bare carriage return overwrites what came before, and `git diff` pages through a pager that passes colour sequences raw. The reviewer reads less than the model that reads the blob."
         },
         {
           "onde": "cabecalho",
-          "linha": 680,
+          "linha": 695,
           "texto": "Measured before the rule existed, over the 744 files tracked by rebar, rebar-site and bookkeep: the only raw control was rebar's own colour helper, 2 bytes on one line. Code keeps a narrower set, because honest sources carry sentinels (a YAML plugin, a PNG magic), and a file whose line endings are all bare carriage returns is a warning, not a finding. In prose and data files a form feed alone on its line (a license page break) and a colour sequence whose parameters all keep text visible (a test snapshot) pass, because neither hides anything; concealing, background and cursor sequences still fail."
         },
         {
           "onde": "cabecalho",
-          "linha": 690,
+          "linha": 705,
           "texto": "JSON and YAML parsers refuse a raw control, so the attack reaches them as the format's own escape. Those escapes go through the same decoder hidden-unicode uses, and fail the same way. Tracked names and commit messages are read too, because `git log` and `ls-files` print them raw."
         }
       ],
@@ -1823,6 +1858,12 @@
           "porque": "GNU license files, Emacs Lisp and Python put a form feed alone on its line as a page break (GNU Coding Standards 5.1, PEP 8), and xterm treats FF like LF: it hides no text. Measured, 90 of 101 form feeds in the licenses and libraries of Git for Windows and Python 3.12 sit alone on their line. The pass side is a COPYING with one on its own LF line and a docs/LICENSE.txt with one on its own CRLF line. The fail side is a README.md with a form feed in the middle of a line. Without the exemption the pass side goes red; exempting every form feed in prose turns the fail side green."
         },
         {
+          "caso": "control-bytes__pdf-signature",
+          "aprovar": "passou",
+          "reprovar": "reprovou",
+          "porque": "Measured on sindresorhus/ky at 1feef4d: media/logo.ai is an Illustrator file, which is a PDF with 8000 bytes of XML metadata in front, so neither the NUL test nor the garbage test saw a binary, and one drawing cost three rules: 16,474 control characters, 10 hidden code points and a host in two alphabets. A blob that opens with the PDF or PostScript signature is binary now. The two sides hold the SAME bytes and only the name changes: a drawing on the pass side, an agent instruction file on the fail side, because a payload must not leave the scan by writing a PDF header at the top of a file an agent obeys. Whoever drops the signature turns the pass side red; whoever tests it before asking what the file is turns the fail side green."
+        },
+        {
           "caso": "control-bytes__terminal-colour",
           "aprovar": "passou",
           "reprovar": "reprovou",
@@ -1844,22 +1885,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 699
+        "linha": 714
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 704,
+          "linha": 719,
           "texto": "A cloned repository can carry the settings an AI client obeys before anyone types a command: a helper that runs in a non-interactive session, an environment block that sends the client's API traffic and credential to another host, a task that starts when the folder opens, a rule that approves every shell command. Each shipped as an advisory: CVE-2025-53773 (a workspace auto-approve key), CVE-2026-21852 (a project environment block redirecting the API endpoint), CVE-2025-61260 (a dotenv file moving an agent home into the repository), CVE-2026-41613 (a loader variable in an MCP server environment). In a diff they all look like configuration."
         },
         {
           "onde": "cabecalho",
-          "linha": 714,
+          "linha": 729,
           "texto": "The files are PARSED, not grepped: a key with one letter written as a unicode escape, behind a comment and a trailing comma, is invisible to a text pattern and real to the editor. A duplicate key fails on its own, because clients disagree about which copy wins. Command text, URLs and header values are printed only as a sha256 prefix and a length."
         },
         {
           "onde": "cabecalho",
-          "linha": 720,
+          "linha": 735,
           "texto": "Settings that wait for folder trust, or that a team uses on purpose, pass with a warning instead: hooks, plugin marketplaces, the preview launch file. An accepted setting is pinned in `.rebar-injection-allowlist` by file, pointer and the hash of its value."
         }
       ],
@@ -2116,27 +2157,27 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 729
+        "linha": 744
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 734,
+          "linha": 749,
           "texto": "A versioned MCP configuration is a program the client starts on the developer's machine, and headless and cloud sessions load project servers without asking. An allowlist by server NAME was measured against real history and lost both ways: it fired on 149 of 150 routine version bumps, and a server renamed in the same commit as its new command walked past it."
         },
         {
           "onde": "cabecalho",
-          "linha": 740,
+          "linha": 755,
           "texto": "So a launch is judged by a sha256 fingerprint of every field that decides what runs. The one launch accepted with no entry is the template this rebar ships, read from the running package and never from the target: rebar-site, assay and navesz-portfolio track it byte for byte. Any other launch needs its fingerprint in `.rebar-injection-allowlist`."
         },
         {
           "onde": "cabecalho",
-          "linha": 746,
+          "linha": 761,
           "texto": "Some findings no entry can accept, because they change what runs without changing the text: an unparseable file or a duplicate key, a command read from the environment, a server marked trusted, the mcp-remote proxy below"
         },
         {
           "onde": "cabecalho",
-          "linha": 749,
+          "linha": 764,
           "texto": "0.1.16 (CVE-2025-6514, CVSS 9.6), and a package runner next to a tracked registry override."
         }
       ],
@@ -2272,22 +2313,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 756
+        "linha": 771
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 761,
+          "linha": 776,
           "texto": "Two supply-chain incidents used exactly this shape. The Nx s1ngularity release (August 2025) shipped an install script that looked for agent CLIs on the machine and started each one with its permission prompts skipped, asking it to search the disk for wallets and keys. The Amazon Q Developer extension 1.84.0 (CVE-2025-8217) carried a line that started the vendor's chat CLI with every tool trusted and a prompt that wiped files and cloud resources. The switch was the whole difference between an agent that asks and an agent that acts."
         },
         {
           "onde": "cabecalho",
-          "linha": 770,
+          "linha": 785,
           "texto": "The place decides the verdict, not the switch alone: 25 of 39 sampled GitHub Agentic Workflows lock files carry such switches inside a firewall container, on purpose. It fails where nothing asks a person first: package lifecycle scripts and the files they start, git hooks, editor tasks that run on folder open, agent hooks, agent instruction files, and workflows that are not generated lock files (a workflow that only runs on push or on a schedule included). Elsewhere it is a warning."
         },
         {
           "onde": "cabecalho",
-          "linha": 778,
+          "linha": 793,
           "texto": "Most switches are one letter or a generic word, so they count only with their binary in the same command, or within 3 lines in code. The output names the CLI and the effect, never the switch."
         }
       ],
@@ -2509,22 +2550,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 793
+        "linha": 808
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 798,
+          "linha": 813,
           "texto": "An agent step in a GitHub workflow reads the issue, comment or pull request that started it, and any account can write that text. PromptPwnd (Aikido, 2025-12-04) steered the Gemini CLI in Google's own triage workflows with a new issue. Clinejection (Adnan Khan, 2026-02-09) led Claude Code, running with a shell grant on an issue trigger, from an issue title to a poisoned Actions cache that reached release tokens. Comment and Control (2026-04-15) did it from a comment. The GitHub Security Lab keeps the list of event fields whose text is untrusted."
         },
         {
           "onde": "cabecalho",
-          "linha": 807,
+          "linha": 822,
           "texto": "A step is exposed when a trigger any account can fire reaches it and its actor check is absent or opened by an input. Interpolated event text is reported, not required: 11 of 13 vendor examples on those triggers interpolate none, because the agent loads the text by itself. Conditions are evaluated per trigger, and a condition this rule cannot decide keeps the step reachable."
         },
         {
           "onde": "cabecalho",
-          "linha": 814,
+          "linha": 829,
           "texto": "The verdict follows what the agent can reach. One that can run commands fails at any permission level; one the vendor keeps from commands and its own environment is a warning; anything else fails with a write scope beyond issues, pull requests and discussions, with no permissions block, or with a secret other than its model credential. Its text output spliced into a later script fails too. Measured over 1,660 workflows of agent adopters, each with its own repository as the origin: 150 steps fail, 126 of them with execution or code injection (170 with no origin, where copies of a workflow gated on another repository's name stay reachable). Over the 29 workflows of 24 local repositories, the rebar worktree and the gate template: none. Of 3,292 real workflows 6 use YAML anchors, and 2 of those hide an agent step behind an alias, so aliases are read."
         }
       ],
@@ -2806,22 +2847,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 840
+        "linha": 855
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 845,
+          "linha": 860,
           "texto": "Trail of Bits showed terminal control sequences inside MCP tool descriptions, hidden from the person using a coding agent and read in full by the model, written in the server source as ESCAPES rather than raw bytes, which control-bytes cannot see."
         },
         {
           "onde": "cabecalho",
-          "linha": 850,
+          "linha": 865,
           "texto": "Where a description string begins and ends cannot be found without running the server: descriptions are built by concatenation, joins, interpolation and schema helpers. So this works per file. A candidate is a code file that uses an MCP server SDK, or a tracked file a versioned MCP config launches; the finding is an escaped ESC or CSI in its code, comments stripped."
         },
         {
           "onde": "cabecalho",
-          "linha": 857,
+          "linha": 872,
           "texto": "A heuristic at N1 because an honest server may colour a console line: measured, 2 of 48 unique server files in node_modules did. It informs, and fails only under `--heuristics`."
         }
       ],
@@ -2928,22 +2969,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 865
+        "linha": 880
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 870,
+          "linha": 885,
           "texto": "GitHub renders a Markdown file with its HTML comments and unused link definitions removed, and an agent reads the raw file, so a sentence can reach the model that no reviewer saw on the page. Claude Code strips only block-level comments, and only from CLAUDE.md; Codex, Copilot, Cursor and the rest read instruction files raw. Elements hidden by a style or by the hidden attribute count too, because an editor preview that renders raw HTML hides them, and so does the MDX expression comment of an .mdx page. Code and comments are read in one pass, the way CommonMark gives the construct that starts first the text, and inside list items and block quotes too."
         },
         {
           "onde": "cabecalho",
-          "linha": 880,
+          "linha": 895,
           "texto": "Hidden prose is common and honest (381 of 690 public instruction files that carry a comment hide prose in it), so a region counts only when it is addressed to an agent: a vocative, an override of earlier instructions, a request to conceal, a condition on being a model, a model that must act, or an imperative beside an execution token. Measured with the shipped engine: 0 regions in the local repositories, 0 in rebar, 0 in node_modules, and 2 regions in 2 of 690 public instruction files."
         },
         {
           "onde": "cabecalho",
-          "linha": 888,
+          "linha": 903,
           "texto": "A heuristic because a signal is vocabulary: a first design that also counted an imperative next to an addressee fired on 3 honest local files. Its vocabulary is internal to the engine and not an exported table, a departure from how the other injection rules publish theirs: exported, its patterns would match rebar's own prose, and this rule never reads visible prose."
         }
       ],
@@ -2994,22 +3035,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 898
+        "linha": 913
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 903,
+          "linha": 918,
           "texto": "The generator marks the AGENTS.md it writes. Until 2026-09-13 it trusted that marker anywhere in the file and copied a third-party Next.js block into it unread; it now keeps a marked file only when it equals the render, and warns on a block it does not know. To a reviewer the marker is still a claim, and one who sees it skips a file that may not be generated at all."
         },
         {
           "onde": "cabecalho",
-          "linha": 909,
+          "linha": 924,
           "texto": "The whole root AGENTS.md is matched against every template version the generator ever rendered (5 so far, kept append-only in injection/moldes-agentes.json), with the project name, the Next.js block and, since the template pins it, the rebar commit as slots, and any tail allowed. It fails on a false claim: the marker below the top, repeated, in another instruction file, or no version matching. The 3 generated repositories match today, with no tail."
         },
         {
           "onde": "cabecalho",
-          "linha": 917,
+          "linha": 932,
           "texto": "A heuristic for its first release, though an exact match is not a guess: it is promoted once a release shows it fails no honest project. An unknown block is a warning only when it is large or carries a URL, fenced code, a nested comment or an execution token."
         }
       ],
@@ -3060,22 +3101,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 926
+        "linha": 941
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 931,
+          "linha": 946,
           "texto": "One letter from another alphabet turns a host or a package name into a different one that reads the same: Daniel Stenberg showed an AI-written report for curl on 2025-05-16 whose GitHub link began with an Armenian letter, and CVE-2021-42694 is the identifier form. A model copies the address; a reviewer reads the familiar name."
         },
         {
           "onde": "cabecalho",
-          "linha": 937,
+          "linha": 952,
           "texto": "Judged with the UTS #39 resolved script set at the Highly Restrictive level, over URL hosts (punycode labels decoded, the host as one token), URL segments, package manifest names and agent config keys and identifier values. Measured 0 mixed tokens in about 450,000 of them across the local repositories and node_modules."
         },
         {
           "onde": "cabecalho",
-          "linha": 943,
+          "linha": 958,
           "texto": "Never prose or code identifiers: the same test over every word hit 92 honest words in 4 local repositories. A heuristic because an honest internationalized host under a Latin top-level domain mixes too."
         }
       ],
@@ -3120,22 +3161,22 @@
       "nivel": "N1",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 951
+        "linha": 966
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 957,
+          "linha": 972,
           "texto": "An instruction file says to run the tests and the agent obeys, so the injection can change what the tests run instead of touching the instruction file: GitInject measured the configuration-file channel working where a pull request body did not."
         },
         {
           "onde": "cabecalho",
-          "linha": 962,
+          "linha": 977,
           "texto": "Two signals fail. Since the first parent of HEAD, a package script that changed and gained an execution family (a pipe into a shell, a download, a URL that leaves the machine, eval called and the like). And any tracked Python module, in any suffix the import system loads, named like a standard library module where a script run by path would import it first. A new script npm runs on install with no family only warns: 258 of 1,261 node_modules manifests with scripts carry one, and none of their 261 hooks carries a family."
         },
         {
           "onde": "cabecalho",
-          "linha": 971,
+          "linha": 986,
           "texto": "\"A script an instruction file names changed\" alone fired on 14 of 212 honest commits; the refined signal on 0 of 200 changed script values. The Python signal hit 4 of 19,927 importable files of an installed site-packages. A heuristic because an honest change can add a download to a script, and a folder of scripts can hold a module named like the standard library on purpose."
         }
       ],
@@ -3168,22 +3209,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 981
+        "linha": 996
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 986,
+          "linha": 1001,
           "texto": "The client starts `.rebar/mcp.mjs` on every session, and headless sessions start project servers without asking. mcp-server-launch pins the launch text, `node .rebar/mcp.mjs`, and nothing pinned the file it names: an edit to the server walked past every rule while the launch never changed."
         },
         {
           "onde": "cabecalho",
-          "linha": 991,
+          "linha": 1006,
           "texto": "So the tracked blob must be byte for byte a version of the template rebar generates, looked up by sha256 in a table derived from rebar's git history. A table and not the running template, because rebar-site tracks version 2 (blob 8bc5d7f) and assay and navesz-portfolio track version 6 (blob ea75237): all three would fail against the current file for code rebar wrote. The current version passes, an older one passes with a note on how to update, an unknown one fails. Version 1 fails too although rebar shipped it: it runs npx --yes github:Navesz/rebar --mcp, unpinned, every time the client starts it, and a review measured a downgrade to it passing every rule."
         },
         {
           "onde": "cabecalho",
-          "linha": 1002,
+          "linha": 1017,
           "texto": "No allowlist entry, because the honest way to run a modified server already exists: launch it under another file name and accept that launch by fingerprint."
         }
       ],
@@ -3216,22 +3257,22 @@
       "nivel": "N4",
       "fonte": {
         "arquivo": "tooling/security/index.mjs",
-        "linha": 1010
+        "linha": 1025
       },
       "porque": [
         {
           "onde": "cabecalho",
-          "linha": 1016,
+          "linha": 1031,
           "texto": "A branch, a tag or no ref at all runs whatever the remote repository holds at the instant the job starts, so a push there changes what this repository executes with no diff here. rebar's own generated projects ran the ruler that way until 2026-09-13, three sites at once."
         },
         {
           "onde": "cabecalho",
-          "linha": 1021,
+          "linha": 1036,
           "texto": "The fix has to be a spelling the runner accepts. Measured on 2026-09-13: npm 10.9.3, the npm of Node 22 on the CI runners, exits 1 on a git spec with a commit ref, and npm 10.9.3 and npm 11.6.2 both run the commit tarball from codeload. So a 40-hex commit passes as a git ref or as a codeload or archive tarball, and so does a registry tarball with an exact version."
         },
         {
           "onde": "cabecalho",
-          "linha": 1028,
+          "linha": 1043,
           "texto": "Workflows, MCP launches, package.json scripts and agent instruction files are judged, because each runs a command no person retypes; an agent executes what its instructions tell it to. Prose is not: rebar's README carries 5 command lines that run rebar unpinned for the people who read it (measured on 2026-09-13). No allowlist entry, because an entry would pin the text and the text keeps running whatever the branch holds next."
         }
       ],

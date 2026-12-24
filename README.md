@@ -208,7 +208,7 @@ it is told before it writes, not after.
 The artifact is **derived, never duplicated**: `npm run verify` regenerates it in memory and
 fails if the disk diverges. It is impossible to change a rule and forget the MCP.
 
-It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->28<!--/n--> gate steps and <!--n mcp.artefato.provas-->203<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
+It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n mcp.artefato.passos-->28<!--/n--> gate steps and <!--n mcp.artefato.provas-->209<!--/n--> proofs, exposed through <!--n mcp.ferramentas-->5<!--/n--> tools.
 
 ## Repository map
 
@@ -217,7 +217,7 @@ It carries <!--n mcp.artefato.regras-->40<!--/n--> rules from two modules, <!--n
 | `tooling/rebar-check/` | the format ruler and its <!--n proofs.casos-->82<!--/n--> proof cases |
 | `tooling/security/` | the security ruler |
 | `tooling/verify/` | the gate runner and the mutation proofs of its steps |
-| `tooling/secret/` | the secret scanner, and the <!--n secret.provas-->31<!--/n--> detection proofs |
+| `tooling/secret/` | the secret scanner, and the <!--n secret.provas-->43<!--/n--> detection proofs |
 | `action.yml` | the rulers as a GitHub Action step |
 | `new/` | the generator: templates, gate, and the file-map proofs |
 | `mcp/` | the generated artifact and the server that serves it |
