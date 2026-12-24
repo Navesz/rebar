@@ -327,7 +327,7 @@ export function desenhar(
     )
   }
   partes.push(resto(m, opcoes))
-  partes.push(exclusoes(m.ignorados, opcoes))
+  partes.push(exclusoes(m.ignorados, { ...opcoes, tudo }))
   partes.push(faixa(m, opcoes))
 
   const linhas = []

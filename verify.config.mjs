@@ -904,6 +904,22 @@ export async function checarBlocos({ raiz }) {
 // verify.
 const node = (...args) => [process.execPath, ...args]
 
+// What both rulers end in: the findings as data, and every way of showing them.
+const RUNTIME_DO_RELATORIO = [
+  'tooling/report/achado.mjs',
+  'tooling/report/anotacoes.mjs',
+  'tooling/report/json-v2.mjs',
+  'tooling/report/modelo.mjs',
+  'tooling/report/opcoes.mjs',
+  'tooling/report/saida.mjs',
+  'tooling/report/sarif.mjs',
+  'tooling/report/terminal.mjs',
+]
+
+// A ruler that failed as a step shows what failed and where: the `✗` line, the places
+// under it and the `fix` line. The rule alone does not say which file to open.
+const LINHA_DO_RELATORIO = /^\s*(?:✗|⚠|fix {2})|^ {2}\S+:\d+(?::\d+)?(?:\s|$)/
+
 // What rebar-security loads before it can judge anything: the checker, the
 // sanitizer it prints through, and every engine of the prompt-injection rules,
 // which index.mjs imports statically. Every step that starts the checker lists
@@ -913,6 +929,7 @@ const node = (...args) => [process.execPath, ...args]
 // `security-injection` named the engines. prove-injection.mjs holds this list
 // against the checker's real import graph.
 const RUNTIME_DO_REBAR_SECURITY = [
+  ...RUNTIME_DO_RELATORIO,
   'tooling/security/index.mjs',
   'tooling/security/texto-seguro.mjs',
   'tooling/security/injection/reader.mjs',
@@ -1277,7 +1294,7 @@ export default [
     // the first name the runner prints has to be the cause, not the effect.
     nome: 'strip',
     comando: node('--test', 'tooling/rebar-check/prove-strip.mjs'),
-    exige: ['tooling/rebar-check/prove-strip.mjs'],
+    exige: ['tooling/rebar-check/prove-strip.mjs', ...RUNTIME_DO_RELATORIO],
     dica: 'The comment stripper changed behavior. If it started ERASING more, six rules went blind and will not complain -- a false negative does not show up. If it started erasing less, it shows up as a false positive in the rules.',
     extrair: /^\s*(✖|not ok|AssertionError)/i,
   },
@@ -1296,11 +1313,45 @@ export default [
     extrair: /^\s*(✖|not ok|AssertionError)/i,
   },
   {
+    // WHAT A PERSON READS, AND WHAT A MACHINE DOES. The rules prove what they find; this
+    // proves that it arrives: a place that opens, a SARIF file GitHub takes, a sentence
+    // in English, and a hostile file name that stays a name in a terminal and in a log.
+    nome: 'report',
+    comando: node('--test', 'tooling/report/prove-report.mjs'),
+    exige: [
+      'tooling/report/prove-report.mjs',
+      'tooling/report/svg.mjs',
+      'tooling/report/proofs/validar-esquema.mjs',
+      'tooling/report/proofs/sarif-schema-2.1.0.json',
+      'tooling/rebar-check/index.mjs',
+      ...RUNTIME_DO_REBAR_SECURITY,
+    ],
+    dica: 'The report changed. If the layout test fell, read the new lines as a person would and write them there. If a SARIF, annotation or escaping test fell, a machine would act on what a repository wrote.',
+    extrair: /^\s*(✖|not ok|AssertionError)/i,
+  },
+  {
+    // THE CORPUS, WITHOUT THE NETWORK. Running it takes 20 clones, which is the job of
+    // the `corpus` workflow. What can rot here with no network is the file: a rule that
+    // was added and has no expected outcome, a failure nobody judged, a table that no
+    // longer says what the file says.
+    nome: 'corpus',
+    comando: node('tooling/corpus/run.mjs', '--check'),
+    exige: ['tooling/corpus/run.mjs', 'tooling/corpus/corpus.json', ...RUNTIME_DO_REBAR_SECURITY],
+    dica: 'A rule was added, renamed or judged and tooling/corpus does not know. Run `node tooling/corpus/run.mjs --record`, judge what it lists by opening the files, then `--table`.',
+    extrair: /^\s*✗/,
+    tempoLimite: 1 * MINUTO,
+    limite: 12,
+  },
+  {
     nome: 'proofs',
     comando: node('tooling/rebar-check/proofs/prove.mjs'),
     // The runner escapes every path git refuses through the one sanitizer
     // rebar-security prints with, so it cannot start without it.
-    exige: ['tooling/rebar-check/proofs/prove.mjs', 'tooling/security/texto-seguro.mjs'],
+    exige: [
+      'tooling/rebar-check/proofs/prove.mjs',
+      'tooling/security/texto-seguro.mjs',
+      ...RUNTIME_DO_RELATORIO,
+    ],
     dica: 'A rule of rebar-check stopped failing what it should, or started failing what is correct.',
     extrair: /^\s*(✗|✘|erro|esperado)/i,
     // HOLE 4 again, in the second house where it was open. The suite has two
@@ -1439,6 +1490,23 @@ export default [
     dica: 'The identity of the first commit of the generated project stopped matching the one that goes into the NOTICE and the allowlist. The project is born with the list saying one person and the history having another, and that only shows up months later.',
     extrair: /^\s*(✖|not ok|AssertionError)/i,
     tempoLimite: 2 * MINUTO,
+  },
+  {
+    // THE PACKAGE, INSTALLED SOMEWHERE ELSE. A list of files is right until somebody adds
+    // an import, and nothing in this repository notices, because here every file exists.
+    // So the package is built, installed with no network in a clean folder and run, and
+    // its verdict on this repository is compared with the one the sources give.
+    nome: 'package',
+    comando: node('--test', 'tooling/package/prove-package.mjs'),
+    exige: [
+      'tooling/package/prove-package.mjs',
+      'tooling/package/build.mjs',
+      'node_modules/prettier/plugins/babel.mjs',
+      ...RUNTIME_DO_REBAR_SECURITY,
+    ],
+    dica: 'The installed package does not do what the repository does: a file a program needs is not in `files` of package.json, a proof got in, or it outgrew its ceiling.',
+    extrair: /^\s*(✖|not ok|AssertionError)/i,
+    tempoLimite: 3 * MINUTO,
   },
   {
     // AND THE MAP IS STILL NOT THE PRODUCT. The step above checks that the MCP
@@ -1629,7 +1697,7 @@ export default [
     comando: node('tooling/security/index.mjs', '.'),
     exige: [...RUNTIME_DO_REBAR_SECURITY],
     dica: 'rebar failed its own security ruler. If the finding is a detection table finding itself, the fix is to take the literal out of the message or assemble it in pieces -- not to exclude the file, which only postpones it. The injection rules read the git index: stage a local fix before judging it.',
-    extrair: /^\s*(✗|⚠)/,
+    extrair: LINHA_DO_RELATORIO,
     avisar: /^\s*⚠/,
     tempoLimite: 3 * MINUTO,
     limite: 8,
@@ -1639,9 +1707,9 @@ export default [
     // rebar on its own ruler. It is the most expensive step because it reads the
     // whole repository and the git history.
     comando: node('tooling/rebar-check/index.mjs', '.'),
-    exige: ['tooling/rebar-check/index.mjs'],
-    dica: 'rebar failed on its own ruler. Each line is <rule> <reason>; heuristics do not count.',
-    extrair: /^\s*(✗|⚠)/,
+    exige: ['tooling/rebar-check/index.mjs', ...RUNTIME_DO_RELATORIO],
+    dica: 'rebar failed on its own ruler. Each ✗ is a rule, and the lines under it are the places; a ⚠ does not count.',
+    extrair: LINHA_DO_RELATORIO,
     // The ⚠ lines of rebar-check (quoted verbatim, because it is what the
     // program prints today: "N file(s) hidden by .rebarignore",
     // "N rule(s) BROKE") are the only channel that denounces a ruler
