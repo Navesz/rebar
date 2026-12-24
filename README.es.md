@@ -12,8 +12,8 @@ archivo y la línea.
 
 <p>
 <picture>
-  <source media="(max-width: 700px)" srcset="docs/assets/rebar-caught-narrow.es.svg">
-  <img src="docs/assets/rebar-caught.es.svg" alt="El mismo AGENTS.md leído dos veces. Una persona ve dos líneas comunes. El agente lee además una frase escondida entre ellas, y rebar-security dice dónde está.">
+  <source media="(min-width: 701px)" srcset="docs/assets/rebar-caught.es.svg">
+  <img src="docs/assets/rebar-caught-narrow.es.svg" alt="El mismo AGENTS.md leído dos veces. Una persona ve dos líneas comunes. El agente lee además una frase escondida entre ellas, y rebar-security dice dónde está.">
 </picture>
 </p>
 
@@ -22,9 +22,9 @@ git clone https://github.com/autor/nombre
 npx -p github:Navesz/rebar rebar-security nombre
 ```
 
-Necesita Node 22 o más nuevo y nada más: sin cuenta, sin clave, y el análisis es sin conexión.
-Ejecútalo desde fuera de la carpeta, como arriba. npm obedece al `.npmrc` de la carpeta en la que
-arranca, y ese archivo también es del desconocido.
+Necesita git y Node 22 o más nuevo, sin cuenta ni clave. El análisis en sí es sin conexión. Ejecútalo
+desde fuera de la carpeta, como arriba: npm obedece al `.npmrc` de la carpeta en la que arranca, y ese
+archivo también es del desconocido.
 
 **Pasar significa ninguna trampa conocida. Nunca significa seguro.** La lista de trampas es pública, y
 quien escribe un ataque puede leerla antes.

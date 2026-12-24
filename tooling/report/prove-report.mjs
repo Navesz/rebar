@@ -847,8 +847,8 @@ describe('the picture of the catch', () => {
     for (const [idioma, t] of Object.entries(IDIOMAS)) {
       const sufixo = idioma === 'en' ? '' : `.${idioma}`
       const texto = readFileSync(join(RAIZ, `README${sufixo}.md`), 'utf8')
-      const [, estreita, larga, alt] =
-        /<source media="\(max-width: 700px\)" srcset="([^"]+)">\s+<img src="([^"]+)" alt="([^"]+)">/.exec(
+      const [, larga, estreita, alt] =
+        /<source media="\(min-width: 701px\)" srcset="([^"]+)">\s+<img src="([^"]+)" alt="([^"]+)">/.exec(
           texto,
         ) ?? []
       assert.equal(estreita, `docs/assets/rebar-caught-narrow${sufixo}.svg`)
@@ -858,12 +858,17 @@ describe('the picture of the catch', () => {
   })
 
   test('nothing invisible is in it, and nothing leaves its edge', () => {
-    for (const { idioma, formato, svg } of desenhos) {
+    for (const d of desenhos) {
+      const { idioma, formato, svg } = d
       const nome = `${idioma} ${formato}`
       assert.ok(![...svg].some((ch) => naFaixa(ch.codePointAt(0), IGNORAVEIS)), nome)
       const f = FORMATOS[formato]
       for (const x of textos(svg).filter((y) => y.textLength))
         assert.ok(+x.x >= f.margem && +x.x + +x.textLength <= f.largura - f.margem + 0.1, x.t)
+      // Side by side, the first reading ends inside its own half.
+      const meia = formato === 'larga' ? f.largura / 2 : f.largura
+      for (const x of deUmLado(d).visto.filter((y) => y.textLength))
+        assert.ok(+x.x + +x.textLength <= meia - f.margem + 0.1, x.t)
       const sinais = [...svg.matchAll(/<rect x="([\d.]+)"[^>]*width="([\d.]+)"/g)]
       assert.ok(sinais.length > 3, nome)
       for (const [, x, w] of sinais) assert.ok(+x + +w <= f.largura, nome)

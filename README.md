@@ -12,8 +12,8 @@ names the file and the line.
 
 <p>
 <picture>
-  <source media="(max-width: 700px)" srcset="docs/assets/rebar-caught-narrow.svg">
-  <img src="docs/assets/rebar-caught.svg" alt="The same AGENTS.md read twice. A person sees two ordinary lines. The agent also reads a hidden sentence between them, and rebar-security names the place.">
+  <source media="(min-width: 701px)" srcset="docs/assets/rebar-caught.svg">
+  <img src="docs/assets/rebar-caught-narrow.svg" alt="The same AGENTS.md read twice. A person sees two ordinary lines. The agent also reads a hidden sentence between them, and rebar-security names the place.">
 </picture>
 </p>
 
@@ -22,8 +22,8 @@ git clone https://github.com/owner/name
 npx -p github:Navesz/rebar rebar-security name
 ```
 
-It needs Node 22 or newer and nothing else: no account, no key, and the scan is offline. Run it from
-outside the folder, as above. npm obeys the `.npmrc` of the folder it starts in, and that file is
+It needs git and Node 22 or newer, and no account or key. The scan itself is offline. Run it from
+outside the folder, as above: npm obeys the `.npmrc` of the folder it starts in, and that file is
 the stranger's too.
 
 **A pass means no known trap. It never means safe.** The list of traps is public, and whoever writes

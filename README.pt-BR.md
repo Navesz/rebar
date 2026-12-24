@@ -12,8 +12,8 @@ arquivo e a linha.
 
 <p>
 <picture>
-  <source media="(max-width: 700px)" srcset="docs/assets/rebar-caught-narrow.pt-BR.svg">
-  <img src="docs/assets/rebar-caught.pt-BR.svg" alt="O mesmo AGENTS.md lido duas vezes. Uma pessoa vê duas linhas comuns. O agente lê também uma frase escondida entre elas, e o rebar-security diz onde ela está.">
+  <source media="(min-width: 701px)" srcset="docs/assets/rebar-caught.pt-BR.svg">
+  <img src="docs/assets/rebar-caught-narrow.pt-BR.svg" alt="O mesmo AGENTS.md lido duas vezes. Uma pessoa vê duas linhas comuns. O agente lê também uma frase escondida entre elas, e o rebar-security diz onde ela está.">
 </picture>
 </p>
 
@@ -22,8 +22,8 @@ git clone https://github.com/dono/nome
 npx -p github:Navesz/rebar rebar-security nome
 ```
 
-Precisa do Node 22 ou mais novo e de mais nada: sem conta, sem chave, e a varredura é offline. Rode de
-fora da pasta, como acima. O npm obedece ao `.npmrc` da pasta em que começa, e esse arquivo também é
+Precisa do git e do Node 22 ou mais novo, sem conta nem chave. A varredura em si é offline. Rode de
+fora da pasta, como acima: o npm obedece ao `.npmrc` da pasta em que começa, e esse arquivo também é
 do estranho.
 
 **Passar quer dizer nenhuma armadilha conhecida. Nunca quer dizer seguro.** A lista de armadilhas é

@@ -14,7 +14,8 @@
 //
 // THERE ARE TWO SHAPES because the README has two widths. On a phone GitHub gives a picture
 // some 325 px, and a drawing 960 wide lands there with its text at 5 px. The narrow one is
-// drawn for that width, and `<picture>` in the README chooses.
+// drawn for that width, and `<picture>` in the README chooses. It is the `<img>` there, for
+// whatever reads a README and knows no `<source>`: narrow can be read at any width.
 //
 // `tooling/scoreboard.mjs` writes the files and holds them to the run.
 import { spawnSync } from 'node:child_process'
