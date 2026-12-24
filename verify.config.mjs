@@ -931,8 +931,16 @@ const LINHA_DO_RELATORIO = /^\s*(?:✗|⚠|fix {2})|^ {2}\S+:\d+(?::\d+)?(?:\s|$
 const RUNTIME_DO_REBAR_SECURITY = [
   ...RUNTIME_DO_RELATORIO,
   'tooling/security/index.mjs',
+  'tooling/security/executor.mjs',
+  'tooling/security/regras-do-indice.mjs',
   'tooling/security/texto-seguro.mjs',
+  'tooling/rebar-check/comentarios.mjs',
   'tooling/security/injection/reader.mjs',
+  'tooling/security/injection/leitura.mjs',
+  'tooling/security/injection/bytes.mjs',
+  'tooling/security/injection/caminho.mjs',
+  'tooling/security/injection/sha256.mjs',
+  'tooling/security/injection/sonda.mjs',
   'tooling/security/injection/formats.mjs',
   'tooling/security/injection/unicode.mjs',
   'tooling/security/injection/unicode-tabelas.mjs',
@@ -964,6 +972,7 @@ const RUNTIME_DO_REBAR_SECURITY = [
 // call, which runs each file in its own process, all of them at once.
 const PROVAS_DE_INJECAO = [
   'tooling/security/injection/prove-texto-seguro.mjs',
+  'tooling/security/injection/prove-plataforma.mjs',
   'tooling/security/injection/prove-formats.mjs',
   'tooling/security/injection/prove-reader.mjs',
   'tooling/security/injection/prove-unicode.mjs',
@@ -1655,7 +1664,8 @@ export default [
     // brought prove-workflow.mjs, 15 in all; mcp-integrity and unpinned-remote-exec
     // brought prove-mcp-integrity.mjs and prove-unpinned-exec.mjs, 17 in all; the
     // command reader of agent-config-exec brought prove-comando-remoto.mjs, which
-    // starts no process.
+    // starts no process, and so does prove-plataforma.mjs, which came with the reader
+    // for the browser.
     nome: 'security-injection',
     comando: node('--test', `--test-concurrency=${PROVAS_DE_INJECAO.length}`, ...PROVAS_DE_INJECAO),
     // `exige` lists what the step loads: every proof file, the checker they
@@ -1707,7 +1717,11 @@ export default [
     // rebar on its own ruler. It is the most expensive step because it reads the
     // whole repository and the git history.
     comando: node('tooling/rebar-check/index.mjs', '.'),
-    exige: ['tooling/rebar-check/index.mjs', ...RUNTIME_DO_RELATORIO],
+    exige: [
+      'tooling/rebar-check/index.mjs',
+      'tooling/rebar-check/comentarios.mjs',
+      ...RUNTIME_DO_RELATORIO,
+    ],
     dica: 'rebar failed on its own ruler. Each ✗ is a rule, and the lines under it are the places; a ⚠ does not count.',
     extrair: LINHA_DO_RELATORIO,
     // The ⚠ lines of rebar-check (quoted verbatim, because it is what the

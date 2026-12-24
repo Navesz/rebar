@@ -39,8 +39,7 @@
 // Everything a family looks for is ASSEMBLED from pieces, and no comment here
 // spells one.
 
-import { posix } from 'node:path'
-
+import { posix } from './caminho.mjs'
 import { escritasDe } from './escritas.mjs'
 
 const j = (...partes) => partes.join('')

@@ -46,13 +46,12 @@
  *   unquoted # after whitespace.
  */
 
-import { posix } from 'node:path'
-
 import { FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { lerJsonc, lerYaml } from './formats.mjs'
 import { classificarLancamento, lerConfigsMcp, palavras } from './mcp-launch.mjs'
-import { NOME_DA_ALLOWLIST, impressao, lerAllowlist, lerIndice, onde, resumir } from './reader.mjs'
+import { NOME_DA_ALLOWLIST, impressao, lerAllowlist, lerIndice, onde, resumir } from './leitura.mjs'
 
 const na = (motivo) => ({ na: motivo })
 

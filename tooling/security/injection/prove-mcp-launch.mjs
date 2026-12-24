@@ -35,6 +35,7 @@ import {
   lancamentoCanonico,
   mcpRemoteAbaixo,
 } from './mcp-launch.mjs'
+import './reader.mjs' // the engines judge what a reader hands them, and this one reads git
 
 const criados = []
 after(() => {

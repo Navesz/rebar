@@ -76,8 +76,6 @@
  *   -> string (reprova) | { nota } | null | { na }
  */
 
-import { posix } from 'node:path'
-
 import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { ehRegraAmpla } from './agent-config.mjs'
@@ -91,6 +89,7 @@ import {
   validarAcoesDeAgente,
   varrerShell,
 } from './bypass.mjs'
+import { posix } from './caminho.mjs'
 import { lerJsonc, lerYaml } from './formats.mjs'
 import {
   NOME_DA_ALLOWLIST,
@@ -100,7 +99,7 @@ import {
   repositorioDeOrigem,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 const REGRA = 'ai-workflow-untrusted-input'
 const na = (motivo) => ({ na: motivo })

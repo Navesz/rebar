@@ -24,6 +24,7 @@ import test, { after, describe } from 'node:test'
 import { pathToFileURL } from 'node:url'
 
 import { checarMcpIntegrity } from './mcp-integrity.mjs'
+import './reader.mjs' // the engines judge what a reader hands them, and this one reads git
 
 const criados = []
 after(() => {

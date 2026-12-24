@@ -96,11 +96,10 @@
  * validarAcoesDeAgente(tabela) -> tabela, or throws
  */
 
-import { posix } from 'node:path'
-
-import { semComentarioNemImport } from '../../rebar-check/index.mjs'
+import { semComentarioNemImport } from '../../rebar-check/comentarios.mjs'
 import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { lerJsonc, lerYaml } from './formats.mjs'
 import { palavras as palavrasDeLancamento } from './mcp-launch.mjs'
 import {
@@ -111,7 +110,7 @@ import {
   posicao,
   resumir,
   textosNoDisco,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 const REGRA = 'agent-bypass-invocation'
 const na = (motivo) => ({ na: motivo })

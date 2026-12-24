@@ -60,23 +60,23 @@
  *   project folder (and `cwd`). mcp-ansi-escape takes these as candidates.
  */
 
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { posix } from 'node:path'
-
 import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { lerJsonc, lerToml, lerYaml } from './formats.mjs'
 import { pacotesComoNopt, pacotesComoNpx } from './opcoes-npm.mjs'
 import {
   NOME_DA_ALLOWLIST,
+  RECURSOS,
   lerAllowlist,
   sugerirEntrada,
   lerIndice,
+  lerRecurso,
   onde,
   problemasDeLeitura,
   resumir,
-} from './reader.mjs'
+} from './leitura.mjs'
+import { sha256 } from './sha256.mjs'
 
 const REGRA = 'mcp-server-launch'
 const na = (motivo) => ({ na: motivo })
@@ -297,14 +297,11 @@ function jsonOrdenado(v) {
 }
 
 export function impressaoDeLancamento(servidor) {
-  return createHash('sha256')
-    .update(jsonOrdenado(lancamentoCanonico(servidor)), 'utf8')
-    .digest('hex')
+  return sha256(jsonOrdenado(lancamentoCanonico(servidor)))
 }
 
 // ──────────────────────────────────────────────────────── the implicit launch
 
-const MOLDE = new URL('../../../new/gate/arquivos/mcp.json', import.meta.url)
 const MEMORIA_DO_MOLDE = new Map()
 
 /**
@@ -319,7 +316,7 @@ function lancamentosDoMolde(molde) {
   if (MEMORIA_DO_MOLDE.has(chave)) return MEMORIA_DO_MOLDE.get(chave)
   let texto = null
   try {
-    texto = readFileSync(molde, 'utf8')
+    texto = lerRecurso(molde)
   } catch (e) {
     if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e
   }
@@ -1162,6 +1159,7 @@ function sobrescritasDeRegistro(indice) {
   for (const e of indice.entradas) {
     if (vistos.has(e.caminho)) continue
     vistos.add(e.caminho)
+    if (e.estado === 'nao-lido') continue
     const baixo = e.caminho.toLowerCase()
     const nome = posix.basename(baixo)
     const dirname = posix.dirname(e.caminho)
@@ -1314,7 +1312,10 @@ function classificarLeituras(s, tabelas) {
   }
 }
 
-export function checarMcpLaunch(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, molde = MOLDE } = {}) {
+export function checarMcpLaunch(
+  r,
+  { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, molde = RECURSOS.lancamento } = {},
+) {
   const tabelas = { EXECUTORES_REMOTOS, SINAIS_DE_SHELL }
   exigirTabela('EXECUTORES_REMOTOS', EXECUTORES_REMOTOS)
   exigirTabela('SINAIS_DE_SHELL', SINAIS_DE_SHELL)

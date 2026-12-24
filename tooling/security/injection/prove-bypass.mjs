@@ -38,6 +38,7 @@ import {
   varrerCodigo,
   varrerShell,
 } from './bypass.mjs'
+import './reader.mjs' // the engines judge what a reader hands them, and this one reads git
 import { ACOES_DE_AGENTE } from './workflow.mjs'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))

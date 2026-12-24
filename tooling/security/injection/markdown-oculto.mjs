@@ -18,7 +18,7 @@ import {
   onde,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 const na = (motivo) => ({ na: motivo })
 

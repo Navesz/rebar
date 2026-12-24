@@ -22,7 +22,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { MOLDES, SLOT_BLOCO, SLOT_COMMIT, SLOT_NOME } from './proveniencia.mjs'
+import { SLOT_BLOCO, SLOT_COMMIT, SLOT_NOME } from './proveniencia.mjs'
+
+/** The append-only table of template versions. */
+export const MOLDES = new URL('./moldes-agentes.json', import.meta.url)
 
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 

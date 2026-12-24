@@ -23,6 +23,7 @@
     "new/site/og.mjs",
     "new/site/blocks/",
     "tooling/hooks/check-message.mjs",
+    "tooling/rebar-check/comentarios.mjs",
     "tooling/rebar-check/index.mjs",
     "tooling/report/*.mjs",
     "tooling/secret/scan-secret.mjs",

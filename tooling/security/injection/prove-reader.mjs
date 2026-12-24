@@ -17,7 +17,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after, describe } from 'node:test'
@@ -1054,15 +1054,19 @@ describe('posicao, onde, resumir, impressao', () => {
 
 // ════════════════════════════════════════════════════════════ the sources
 
-describe('the sources of reader.mjs and formats.mjs', () => {
-  test('hold no raw control or invisible character, and import only what the mirrors carry', () => {
-    // The gate copies tooling/security and tooling/report whole into its mirrors;
-    // anything else imported dies there with ERR_MODULE_NOT_FOUND.
-    const permitidos =
-      /^(?:node:[a-z/_]+|\.\.\/texto-seguro\.mjs|\.\.\/\.\.\/report\/achado\.mjs|\.\.\/\.\.\/rebar-check\/index\.mjs|\.\/formats\.mjs)$/
-    for (const nome of ['reader.mjs', 'formats.mjs', 'prove-reader.mjs', 'prove-formats.mjs']) {
-      const texto = readFileSync(new URL(`./${nome}`, import.meta.url), 'utf8')
-      const sujos = [...texto]
+describe('the sources of this folder', () => {
+  const ler = (nome) => readFileSync(new URL(`./${nome}`, import.meta.url), 'utf8')
+
+  test('hold no raw control or invisible character', () => {
+    for (const nome of [
+      'reader.mjs',
+      'leitura.mjs',
+      'bytes.mjs',
+      'formats.mjs',
+      'prove-reader.mjs',
+      'prove-formats.mjs',
+    ]) {
+      const sujos = [...ler(nome)]
         .map((ch) => ch.codePointAt(0))
         .filter(
           (n) =>
@@ -1070,10 +1074,30 @@ describe('the sources of reader.mjs and formats.mjs', () => {
             (naFaixa(n, CONTROLES) || naFaixa(n, IGNORAVEIS) || naFaixa(n, ESCAPAR_TAMBEM)),
         )
       assert.deepEqual(sujos, [], `${nome} holds a raw code point from the escape tables`)
-      if (nome.startsWith('prove-')) continue
-      for (const m of texto.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) {
-        assert.match(m[1], permitidos, `${nome} imports ${m[1]}`)
-      }
+    }
+  })
+
+  test('import only what the mirrors carry, and nothing of Node but in the git reader', () => {
+    // The gate copies tooling/security and tooling/report whole into its mirrors; anything
+    // else imported dies there with ERR_MODULE_NOT_FOUND. And a browser loads every engine
+    // of this folder through ../web/, where a `node:` import does not resolve.
+    const permitidos =
+      /^(?:\.\/[\w-]+\.mjs|\.\.\/texto-seguro\.mjs|\.\.\/\.\.\/report\/achado\.mjs|\.\.\/\.\.\/rebar-check\/comentarios\.mjs)$/
+    const SO_DO_NODE = new Set(['reader.mjs', 'gravar-moldes.mjs'])
+    const modulos = readdirSync(new URL('./', import.meta.url)).filter(
+      (n) => n.endsWith('.mjs') && !n.startsWith('prove-'),
+    )
+    assert.ok(modulos.length > 20, modulos.join(', '))
+    for (const nome of modulos) {
+      const deFora = [
+        ...ler(nome).matchAll(/^(?:import|export|\}).*?from '([^']+)'|^import '([^']+)'/gm),
+      ]
+        .map((m) => m[1] ?? m[2])
+        .filter((de) => !permitidos.test(de))
+        .filter((de) => !(SO_DO_NODE.has(nome) && de.startsWith('node:')))
+      assert.deepEqual(deFora, [], `${nome} imports what it may not`)
+      if (SO_DO_NODE.has(nome)) continue
+      assert.doesNotMatch(ler(nome), /from '\.\/reader\.mjs'/, `${nome} brings git with it`)
     }
   })
 })

@@ -74,11 +74,10 @@
 // comment here spells one: this file is tracked code, and prove-control.mjs
 // asserts that neither table matches it.
 
-import { posix } from 'node:path'
-
-import { semComentario } from '../../rebar-check/index.mjs'
+import { semComentario } from '../../rebar-check/comentarios.mjs'
 import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { escapesDecodificados, lerFrontmatter } from './formats.mjs'
 import { arquivosReferenciados } from './mcp-launch.mjs'
 import {
@@ -93,7 +92,7 @@ import {
   problemasDeLeitura,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 /** "Not applicable": the class leaves the denominator (invariant I4). */
 const na = (motivo) => ({ na: motivo })

@@ -72,12 +72,9 @@
  * canonico(valor) -> string  JSON with object keys sorted, the allowlist hash input.
  */
 
-import { createHash } from 'node:crypto'
-import { posix } from 'node:path'
-import { createContext, runInContext } from 'node:vm'
-
 import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { MOTIVOS, julgarComando, julgarScript } from './comando-remoto.mjs'
 import { lerFrontmatter, lerJsonc, lerToml } from './formats.mjs'
 import {
@@ -91,7 +88,9 @@ import {
   problemasDeLeitura,
   resumir,
   textosNoDisco,
-} from './reader.mjs'
+} from './leitura.mjs'
+import { sha256 } from './sha256.mjs'
+import { LIMITE_DE_PASSOS, passosDaRegex } from './sonda.mjs'
 
 const ID = 'agent-config-exec'
 const na = (motivo) => ({ na: motivo })
@@ -730,8 +729,6 @@ export function canonico(valor) {
   return valor === undefined ? 'null' : JSON.stringify(valor)
 }
 
-const sha256 = (texto) => createHash('sha256').update(texto, 'utf8').digest('hex')
-
 /** Every node under `valor`, root included, as [pointer, value]. Iterative: no stack to blow. */
 function todosOsNos(valor, base) {
   const saida = []
@@ -1169,39 +1166,29 @@ const SONDAS_DE_EXECUCAO = [
   j('np', 'x y'),
   j('cu', 'rl y'),
 ]
-const TEMPO_DA_SONDA_MS = 200
 
 /**
  * The regex as VS Code applies it, tried on the probes. The textual reading
  * knows only the spellings it lists: measured, a one-letter class, a
  * non-capturing group inside the name and an empty group all approved the
  * inline-code line and still passed as narrow. The regex is attacker input, so
- * it runs in a separate context with a time limit (a vm timeout interrupts a
- * backtracking regex: measured, 67 ms for a nested quantifier that would run
- * for minutes), and on probes of 12 code points at most. A body or flag set
- * that does not compile approves nothing; one that runs out of time is judged
- * broad, because a key built to stall the checker deserves the look.
+ * its work is counted before it runs (`sonda.mjs`), on probes of 12 code points
+ * at most. A body or flag set that does not compile approves nothing; one that
+ * would backtrack past the limit is judged broad, because a key built to stall
+ * the checker deserves the look.
  */
 function regexCasaSondaAmpla(fonte, flags) {
-  const contexto = createContext({
-    fonte,
-    flags: flags.replace(/[gy]/g, ''),
-    sondas: [...SONDAS_SEM_RELACAO, ...SONDAS_DE_EXECUCAO],
-  })
-  let casou
+  const uteis = flags.replace(/[gy]/g, '')
+  const sondas = [...SONDAS_SEM_RELACAO, ...SONDAS_DE_EXECUCAO]
   try {
-    casou = runInContext(
-      'let re = null; try { re = new RegExp(fonte, flags) } catch {}; re && sondas.map((s) => re.test(s))',
-      contexto,
-      { timeout: TEMPO_DA_SONDA_MS },
-    )
+    const re = new RegExp(fonte, uteis)
+    if (sondas.some((s) => passosDaRegex(fonte, uteis, s) > LIMITE_DE_PASSOS)) return true
+    return SONDAS_SEM_RELACAO.every((s) => re.test(s)) || SONDAS_DE_EXECUCAO.some((s) => re.test(s))
   } catch (e) {
-    if (e && e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') return true
+    // V8 compiles on the first test, and refuses there one that would be too large.
+    if (e instanceof SyntaxError || e instanceof RangeError) return false
     throw e
   }
-  if (!Array.isArray(casou)) return false
-  const semRelacao = casou.slice(0, SONDAS_SEM_RELACAO.length)
-  return semRelacao.every(Boolean) || casou.slice(SONDAS_SEM_RELACAO.length).some(Boolean)
 }
 
 const aprova = (v) => v === true || (ehObjeto(v) && v.approve === true)
@@ -1666,6 +1653,7 @@ export function checarAgentConfig(r, tabelas = {}) {
   const pares = new Map() // Claude settings folder -> { principal, local } parsed values
 
   for (const [entrada, alvo] of alvos) {
+    if (entrada.estado === 'nao-lido') continue
     const severo = alvo.soAvisa ? 'avisa' : 'reprova'
     const inicio = { linha: 1, coluna: 1 }
     // A `.env` is not an agent file, so problemasDeLeitura says nothing about

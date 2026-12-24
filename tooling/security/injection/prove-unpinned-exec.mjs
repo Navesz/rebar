@@ -30,6 +30,7 @@ import {
   impressaoDeLancamento,
 } from './mcp-launch.mjs'
 import { ATALHOS_NPM, CHAVES_COM_VALOR_NPM, CHAVES_SEM_VALOR_NPM } from './opcoes-npm.mjs'
+import './reader.mjs' // the engines judge what a reader hands them, and this one reads git
 import { checarUnpinnedExec, fixacao, palavrasPosix, segmentosDeComando } from './unpinned-exec.mjs'
 
 const criados = []

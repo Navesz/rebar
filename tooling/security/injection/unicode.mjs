@@ -85,7 +85,7 @@ import {
   problemasDeLeitura,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
 import {
   ALFABETICO,
   AVISOS,

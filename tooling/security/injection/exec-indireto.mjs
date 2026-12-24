@@ -45,11 +45,9 @@
 // Printed: positions, script keys (escaped), family labels and a sha256 of the
 // script value. Never the value.
 
-import { createHash } from 'node:crypto'
-import { posix } from 'node:path'
-
 import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { lerManifestoNpm } from './formats.mjs'
 import { comandosNomeados, ehArquivoMarkdown } from './instrucoes.mjs'
 import {
@@ -63,11 +61,11 @@ import {
   posicao,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
+import { sha256 } from './sha256.mjs'
 
 const na = (motivo) => ({ na: motivo })
 const j = (...partes) => partes.join('')
-const sha256 = (s) => createHash('sha256').update(String(s), 'utf8').digest('hex')
 const codificarSegmento = (s) => String(s).replace(/~/g, '~0').replace(/\//g, '~1')
 const ehObjeto = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
@@ -234,7 +232,7 @@ export function checarIndirectExec(r) {
       const aceito = allowlist.aceita('indirect-exec-change', {
         arquivo: e.caminho,
         ponteiro: `/scripts/${codificarSegmento(chave)}`,
-        sha256: sha256(valor),
+        sha256: sha256(String(valor)),
       })
       if (aceito) usouAlguma = true
       agora.aceitos.set(chave, aceito)
@@ -295,7 +293,7 @@ export function checarIndirectExec(r) {
         sugerirEntrada(r, 'indirect-exec-change', {
           arquivo: e.caminho,
           ponteiro: `/scripts/${codificarSegmento(chave)}`,
-          sha256: sha256(valor),
+          sha256: sha256(String(valor)),
         })
         const nomeado = nomeados.get(`${pasta}\0${chave}`)
         const { linha, coluna } = lugar(chave)

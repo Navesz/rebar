@@ -32,6 +32,7 @@ import {
   comandosDoShell,
   invocacoesDeAgente,
 } from './bypass.mjs'
+import './reader.mjs' // the engines judge what a reader hands them, and this one reads git
 import {
   ACOES_DE_AGENTE,
   CAMPOS_DO_EVENTO,

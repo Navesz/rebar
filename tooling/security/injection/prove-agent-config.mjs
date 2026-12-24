@@ -185,13 +185,15 @@ async function montarLote() {
 }
 
 const MODULO = new URL('./agent-config.mjs', import.meta.url).href
+// The engine judges what a reader hands it, and in a thread nobody else brings one.
+const LEITOR = new URL('./reader.mjs', import.meta.url).href
 
 // CommonJS on purpose: an `eval` worker is a script, and the engine arrives by
 // dynamic import. It runs the same exported function with the same exported
 // tables the rule entry point passes.
 const TRABALHADOR = `
 const { parentPort, workerData } = require('node:worker_threads')
-import(workerData.modulo).then((m) => {
+import(workerData.leitor).then(() => import(workerData.modulo)).then((m) => {
   const tabelas = { CHAVES_QUE_EXECUTAM: m.CHAVES_QUE_EXECUTAM, VARIAVEIS_PERIGOSAS: m.VARIAVEIS_PERIGOSAS }
   parentPort.postMessage(
     workerData.pastas.map((dir) => {
@@ -215,7 +217,7 @@ async function lerEmParalelo(pastas) {
         new Promise((resolve, reject) => {
           const trabalhador = new Worker(TRABALHADOR, {
             eval: true,
-            workerData: { modulo: MODULO, pastas: indices.map((n) => pastas[n]) },
+            workerData: { modulo: MODULO, leitor: LEITOR, pastas: indices.map((n) => pastas[n]) },
           })
           trabalhador.once('message', resolve)
           trabalhador.once('error', reject)

@@ -49,7 +49,7 @@ import {
   posicao,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 /** "Not applicable": the class leaves the denominator (invariant I4). */
 const na = (motivo) => ({ na: motivo })

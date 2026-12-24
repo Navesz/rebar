@@ -47,22 +47,21 @@
  *   config wins, so one file is judged once.
  */
 
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { posix } from 'node:path'
-
 import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { lerConfigsMcp, palavras } from './mcp-launch.mjs'
 import {
   NOME_DA_ALLOWLIST,
+  RECURSOS,
   lerAllowlist,
   lerIndice,
+  lerRecurso,
   problemasDeLeitura,
   resumir,
-} from './reader.mjs'
+} from './leitura.mjs'
+import { sha256 } from './sha256.mjs'
 
-const TABELA = new URL('./modelos-mcp.json', import.meta.url)
 const DESTINO = '.rebar/mcp.mjs'
 const SEM_ALVO = 'no MCP configuration launches .rebar/mcp.mjs'
 const na = (motivo) => ({ na: motivo })
@@ -71,7 +70,7 @@ const MEMORIA_DA_TABELA = new Map()
 
 const inteiro = (v, minimo) => Number.isInteger(v) && v >= minimo
 
-export function lerTabelaDeModelos(url = TABELA) {
+export function lerTabelaDeModelos(url = RECURSOS.modelosMcp) {
   const chave = String(url)
   if (MEMORIA_DA_TABELA.has(chave)) return MEMORIA_DA_TABELA.get(chave)
   const ruim = (porque) =>
@@ -80,7 +79,7 @@ export function lerTabelaDeModelos(url = TABELA) {
     )
   let tabela
   try {
-    tabela = JSON.parse(readFileSync(url, 'utf8'))
+    tabela = JSON.parse(lerRecurso(url))
   } catch (e) {
     throw ruim(e.code === 'ENOENT' ? 'the file is missing' : e.message)
   }
@@ -163,7 +162,7 @@ export function alvosDoServidor(indice) {
   return alvos
 }
 
-export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
+export function checarMcpIntegrity(r, { tabela = RECURSOS.modelosMcp } = {}) {
   const dir = r && typeof r === 'object' ? r.dir : r
   const indice = lerIndice(dir)
   if (indice.semGit) return na(SEM_ALVO)
@@ -211,6 +210,7 @@ export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
       )
       continue
     }
+    if (e.estado === 'nao-lido') continue
     const problemas = problemasDeLeitura(e, indice)
     if (e.estado !== 'ok' || e.bytes === null || problemas.length) {
       const lista = [
@@ -225,7 +225,7 @@ export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
     // The raw index bytes, with no line-ending normalization: none of the six
     // historical blobs holds a carriage return (measured), and a checkout that
     // adds one is what a client would run.
-    const h = createHash('sha256').update(e.bytes).digest('hex')
+    const h = sha256(e.bytes)
     const v = versoes.find((x) => x.sha256 === h)
     if (!v) {
       const texto = `matches none of the ${total} MCP server versions rebar ever generated`

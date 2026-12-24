@@ -289,7 +289,7 @@ names, printed verbatim):
 ### 4.2 PROVEN · `rebar-check` — <!--n rules.total-->23<!--/n--> checks, zero dependency
 
 _Remeasured on 31/08/2026 · numbers derived since 02/09/2026._
-`tooling/rebar-check/index.mjs`, <!--n lines.rebar-check-->4.216<!--/n--> lines.
+`tooling/rebar-check/index.mjs`, <!--n lines.rebar-check-->3.993<!--/n--> lines.
 Runs in any repository, **never writes**.
 
 There are <!--n rules.deterministicas-->17<!--/n--> deterministic and <!--n rules.heuristicas-->6<!--/n--> heuristic, and both lists come out of the `REGRAS`
@@ -871,8 +871,8 @@ artifact is derived from the source, never a copy of it.
 
 | Piece                     | What it is                                                              |
 | ------------------------- | ----------------------------------------------------------------------- |
-| `tooling/rebar-check/index.mjs` | **The source.** <!--n lines.rebar-check-->4.216<!--/n--> lines, <!--n rules.total-->23<!--/n--> rules, with the measured why of each one |
-| `mcp/generate.mjs`           | **The generator.** <!--n lines.mcp-gerador-->1.259<!--/n--> lines, **zero dependency** |
+| `tooling/rebar-check/index.mjs` | **The source.** <!--n lines.rebar-check-->3.993<!--/n--> lines, <!--n rules.total-->23<!--/n--> rules, with the measured why of each one |
+| `mcp/generate.mjs`           | **The generator.** <!--n lines.mcp-gerador-->1.266<!--/n--> lines, **zero dependency** |
 | `mcp/rules.generated.json`  | **The artifact.** <!--n mcp.artefato.tamanho-->314 KB<!--/n--> · <!--n mcp.artefato.regras-->40<!--/n--> rules · <!--n mcp.artefato.niveis-->8<!--/n--> levels · <!--n mcp.artefato.passos-->32<!--/n--> steps · <!--n mcp.artefato.provas-->226<!--/n--> proofs |
 | `mcp/src/`                | **The server.** <!--n lines.mcp-servidor-->1.649<!--/n--> lines, <!--n mcp.ferramentas-->5<!--/n--> tools. Reads the artifact, never the source |
 
