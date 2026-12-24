@@ -20,7 +20,7 @@ npm install github:Navesz/rebar#<commit>
 ```
 
 It is plain ES modules with no dependency. The types are in [index.d.mts](index.d.mts). Bundled by
-esbuild 0.28.1 on 2026-12-24, all of it is 390 kB minified: 142 kB with gzip, 115 kB with brotli.
+esbuild 0.28.1 on 2026-12-24, all of it is 390 kB minified: 143 kB with gzip, 115 kB with brotli.
 
 ## Run it in a worker
 
