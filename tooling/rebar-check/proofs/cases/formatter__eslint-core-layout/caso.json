@@ -1,0 +1,4 @@
+{
+  "rule": "formatter",
+  "why": "Measured on 2026-12-24 on expressjs/cors, in the corpus: its .eslintrc.yml sets `indent`, `quotes` and `space-in-parens`, its CI runs eslint, and it was accused of having no formatter. Those are the layout rules eslint always had in its core, and they fail a pull request over a wrong indent with no plugin in the manifest. The two trees differ in the value of `indent`. Whoever reads the presence of the key instead of its value makes the fail side green, and `indent: off` is what a repository writes when nothing checks the layout."
+}

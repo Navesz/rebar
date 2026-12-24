@@ -1418,8 +1418,23 @@ const PREFIXOS_ESTILO_ESLINT = [
   'eslint-plugin-format',
 ]
 
-const temEstiloNoEslint = (d) =>
-  Object.keys(d).some((n) => PREFIXOS_ESTILO_ESLINT.some((p) => n.startsWith(p)))
+/**
+ * The layout rules eslint had in its core before `@stylistic`, and still runs. A config
+ * that sets `indent` judges the shape of every file with no plugin declared.
+ *
+ * Measured on 2026-12-24: `expressjs/cors` sets `indent`, `quotes` and
+ * `space-in-parens` in its `.eslintrc.yml`, runs eslint in CI, and was told it has no
+ * formatter. `indent` alone decides, because it is the one that cannot be about anything
+ * else, and a config that turns it OFF says the opposite.
+ */
+const RE_CONFIG_DO_ESLINT = /(?:^|\/)(?:\.eslintrc(?:\.[a-z]+)?|eslint\.config\.[cm]?[jt]s)$/
+const RE_INDENT_LIGADO = /^\s*["']?indent["']?\s*:\s*(?!\[?\s*["']?(?:off|0)\b)\S/m
+
+const temEstiloNoEslint = (r, d) =>
+  Object.keys(d).some((n) => PREFIXOS_ESTILO_ESLINT.some((p) => n.startsWith(p))) ||
+  r.arquivos.some(
+    (a) => RE_CONFIG_DO_ESLINT.test(a) && RE_INDENT_LIGADO.test(semComentario(ler(r.dir, a) ?? '')),
+  )
 
 /**
  * One shell line broken into the commands it actually runs.
@@ -1463,7 +1478,7 @@ const temSubcomando = (comando, ...nomes) =>
  *              UNTIL a writing flag appears, and then they stop gating. `lint`
  *              is deliberately out: it judges defects, not layout.
  *   dprint     `check` checks, `fmt` rewrites.
- *   eslint     only counts with one of the plugins above declared, and only
+ *   eslint     only counts when its config judges layout, see above, and only
  *              without `--fix` — with it, the layout is silently rewritten and
  *              the command comes back green.
  *   xo         and the standard family check unless `--fix` appears.
@@ -1477,7 +1492,7 @@ const temSubcomando = (comando, ...nomes) =>
  * A false positive costs an accusation not made. That is why the acceptance
  * side is wide and the writing modes are named one by one.
  */
-function confereFormato(texto, dependencias) {
+function confereFormato(texto, estiloNoEslint) {
   return partirComandos(texto).some((cmd) => {
     if (invocaCli(cmd, 'prettier')) {
       if (temFlag(cmd, '--write', '-w')) return false
@@ -1492,7 +1507,7 @@ function confereFormato(texto, dependencias) {
     if (invocaPython(cmd)) return temFlag(cmd, '--check', '--diff')
     if (invocaCli(cmd, 'eslint')) {
       if (temFlag(cmd, '--fix')) return false
-      return temEstiloNoEslint(dependencias)
+      return estiloNoEslint
     }
     if (RE_LINTER_COM_LAYOUT.test(cmd)) return !temFlag(cmd, '--fix')
     return false
@@ -2773,7 +2788,8 @@ export const REGRAS = [
       // only package.json would accuse that repository of what it is doing
       // right — the "defense looked for where the defect was found" family.
       const fontes = [...scripts.map(([, corpo]) => corpo), comandosEfetivosDoCi(r)]
-      if (fontes.some((t) => confereFormato(t, d))) return null
+      const estiloNoEslint = temEstiloNoEslint(r, d)
+      if (fontes.some((t) => confereFormato(t, estiloNoEslint))) return null
 
       // WRITE, THEN VERIFY: the formatter ran and, after it and in the same job,
       // a step fails on the dirty tree. It is the third shape of enforcing the
@@ -2787,7 +2803,7 @@ export const REGRAS = [
       // through `npx` without declaring the package is already past, above.
       const escritores = scripts.filter(([, corpo]) => invocaFormatador(corpo)).map(([n]) => n)
       const declaradas = [...FERRAMENTAS_DE_FORMATO, ...LINTERS_COM_LAYOUT]
-      if (!escritores.length && !declaradas.some((f) => d[f]) && !temEstiloNoEslint(d)) {
+      if (!escritores.length && !declaradas.some((f) => d[f]) && !estiloNoEslint) {
         const motivo = 'no prettier, biome, dprint, xo or standard'
         relatar(r, FALHA, [achado(lugarDosScripts(r), motivo)])
         return motivo
