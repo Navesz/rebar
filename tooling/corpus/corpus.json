@@ -1,0 +1,1605 @@
+{
+  "depth": 2,
+  "repositories": [
+    {
+      "repo": "sindresorhus/ky",
+      "commit": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+      "why": "A TypeScript library whose first run here was 8 false credentials.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "ci-gates",
+            "tests",
+            "typecheck",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": ["production-url"],
+          "failed": ["dependabot"],
+          "not-applicable": [
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["hardcoded-secret"],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "dependabot",
+          "places": 1,
+          "label": "true",
+          "note": "Fifteen development dependencies, and no file that updates them."
+        }
+      ]
+    },
+    {
+      "repo": "simonw/llm",
+      "commit": "57caccaf48cd7cac0db6b8c20d38d2d24bb1e077",
+      "why": "Python: most engineering rules must say they do not apply.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "warned": ["notice"],
+          "failed": ["editorconfig"],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        }
+      ]
+    },
+    {
+      "repo": "anthropics/claude-code-action",
+      "commit": "d5bb3f4e60fb9de377ffdd760488cd5aaa44232a",
+      "why": "An agent in CI, with tests full of made-up credentials.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "ci-gates",
+            "tests",
+            "typecheck",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": ["production-url"],
+          "failed": ["editorconfig", "dependabot", "env-example"],
+          "not-applicable": [
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "control-bytes",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-config-exec", "agent-bypass-invocation", "ai-workflow-untrusted-input"],
+          "failed": ["hardcoded-secret", "hidden-unicode", "mcp-server-launch"],
+          "not-applicable": ["instruction-provenance", "mcp-integrity"]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "dependabot",
+          "places": 1,
+          "label": "true",
+          "note": "Declares dependencies, and no file updates them."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 29,
+          "label": "false",
+          "note": "An Action: its own code and the runner hand these over, some inside an object the rule does not read as a write."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hardcoded-secret",
+          "places": 40,
+          "label": "false",
+          "note": "Invented tokens, keys and passwords in the tests that prove they are redacted. The shape is right and nobody issued them."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hidden-unicode",
+          "places": 14,
+          "label": "true",
+          "onPurpose": true,
+          "note": "Invisible characters typed into the tests that prove they are removed."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "mcp-server-launch",
+          "places": 1,
+          "label": "true",
+          "onPurpose": true,
+          "note": "A server configured in a test fixture, which starts a program and is in no allowlist."
+        }
+      ]
+    },
+    {
+      "repo": "anthropics/claude-code",
+      "commit": "ff48a07d3757af172f872b73df0d97143f0330d9",
+      "why": "Plugins, hooks and commands for an agent, all honest.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": ["production-url"],
+          "failed": ["editorconfig", "env-example"],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hardcoded-secret",
+            "control-bytes",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-config-exec", "agent-bypass-invocation", "ai-workflow-untrusted-input"],
+          "failed": ["hidden-unicode"],
+          "not-applicable": [
+            "mcp-server-launch",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 7,
+          "label": "true",
+          "note": "Maintenance scripts read them, and no file lists them."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hidden-unicode",
+          "places": 2,
+          "label": "true",
+          "onPurpose": true,
+          "note": "A right-to-left override typed raw into two tests about it."
+        }
+      ]
+    },
+    {
+      "repo": "anthropics/skills",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "why": "Skills: long instruction files and Python scripts beside them.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": ["editorconfig", "ci", "tests", "license"],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["hardcoded-secret"],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "ci",
+          "places": 1,
+          "label": "true",
+          "note": "No workflow."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "tests",
+          "places": 1,
+          "label": "true",
+          "note": "No test file among its scripts."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "license",
+          "places": 1,
+          "label": "false",
+          "note": "There is none at the root because each skill folder carries its own."
+        }
+      ]
+    },
+    {
+      "repo": "openai/codex-action",
+      "commit": "72a8252ca7bc8723ad872daa57b92783c378dc11",
+      "why": "An agent CLI started from an Action.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "ci-gates",
+            "tests",
+            "typecheck",
+            "license",
+            "readme",
+            "notice",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": ["editorconfig", "dependabot", "formatter", "env-example"],
+          "not-applicable": [
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-bypass-invocation"],
+          "not-applicable": [
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "dependabot",
+          "places": 1,
+          "label": "true",
+          "note": "Declares dependencies, and no file updates them."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "formatter",
+          "places": 1,
+          "label": "true",
+          "note": "No formatter declared or run."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 1,
+          "label": "false",
+          "note": "A second name for a token that action.yml already passes under the first."
+        }
+      ]
+    },
+    {
+      "repo": "google-github-actions/run-gemini-cli",
+      "commit": "9cf9fde495d46c76c738de06b5dcbc322260e65b",
+      "why": "Example workflows that hand issues to an agent.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": ["notice", "production-url"],
+          "failed": ["editorconfig", "typecheck", "env-example"],
+          "not-applicable": [
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-bypass-invocation", "ai-workflow-untrusted-input"],
+          "not-applicable": [
+            "agent-config-exec",
+            "mcp-server-launch",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "typecheck",
+          "places": 1,
+          "label": "true",
+          "note": "TypeScript in evals/, run by vitest, which drops the types without checking them."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 2,
+          "label": "true",
+          "note": "A script reads them, and no file lists them."
+        }
+      ]
+    },
+    {
+      "repo": "microsoft/playwright-mcp",
+      "commit": "5c51bcf7ed3e6125c0980dffa02faf5257677779",
+      "why": "An MCP server, and configuration for every client.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "warned": ["notice"],
+          "failed": ["editorconfig", "typecheck", "formatter", "env-example"],
+          "not-applicable": [
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-config-exec",
+            "agent-bypass-invocation",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "failed": ["hardcoded-secret"],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "typecheck",
+          "places": 1,
+          "label": "true",
+          "note": "TypeScript tests and declarations, and nothing runs a compiler."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "formatter",
+          "places": 1,
+          "label": "true",
+          "note": "No formatter declared or run."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 1,
+          "label": "false",
+          "note": "Its own npm script sets the variable before the command that reads it."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 1,
+          "label": "true",
+          "note": "A debug switch of a script, in no list."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hardcoded-secret",
+          "places": 1,
+          "label": "true",
+          "onPurpose": true,
+          "note": "A private key, of the server its tests start. Real, and of no use to anybody."
+        }
+      ]
+    },
+    {
+      "repo": "github/spec-kit",
+      "commit": "571736d35db0f0611f2faf90bc0703f2eb632670",
+      "why": "Templates that write instruction files for many agents.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "raw-hex",
+            "single-language"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "control-bytes",
+            "mcp-ansi-escape",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["hardcoded-secret", "agent-config-exec", "agent-bypass-invocation"],
+          "failed": ["hidden-unicode"],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-security",
+          "rule": "hidden-unicode",
+          "places": 1,
+          "label": "true",
+          "note": "A stray zero-width space in a comment."
+        }
+      ]
+    },
+    {
+      "repo": "PatrickJS/awesome-cursorrules",
+      "commit": "b044f956f021b6e8877f16781bcfc466a6a120e9",
+      "why": "Hundreds of rule files written by strangers.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "ci-gates",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": ["production-url"],
+          "failed": ["editorconfig", "dependabot", "formatter", "env-example"],
+          "not-applicable": [
+            "typecheck",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "password-without-kdf",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["hardcoded-secret"],
+          "not-applicable": [
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "dependabot",
+          "places": 1,
+          "label": "true",
+          "note": "No npm dependency, and its workflows pin Actions that nothing updates."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "formatter",
+          "places": 1,
+          "label": "true",
+          "note": "No formatter declared or run."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 2,
+          "label": "true",
+          "note": "A script needs a GitHub token under either name, and no file says so."
+        }
+      ]
+    },
+    {
+      "repo": "devcontainers/templates",
+      "commit": "39b7d06eca025291ec630e8378b6ea916ab56811",
+      "why": "Dev containers: commands that run when a folder opens.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "dependabot",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": ["typecheck", "formatter"],
+          "not-applicable": [
+            "ci-gates",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "disabled-defense",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-config-exec"],
+          "failed": ["env-committed", "hardcoded-secret"],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "typecheck",
+          "places": 1,
+          "label": "true",
+          "note": "TypeScript in build/, run by tsx, which drops the types without checking them."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "formatter",
+          "places": 1,
+          "label": "true",
+          "note": "No formatter declared or run."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "env-committed",
+          "places": 5,
+          "label": "false",
+          "note": "What the template is for: the default user and password of a local database container."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hardcoded-secret",
+          "places": 1,
+          "label": "false",
+          "note": "The password of a database that the same test script starts and throws away."
+        }
+      ]
+    },
+    {
+      "repo": "agentsmd/agents.md",
+      "commit": "d001185d792eb6402a58e4cbef1c228b309ec25d",
+      "why": "The site of the AGENTS.md format, a Next.js project.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "raw-hex",
+            "single-language"
+          ],
+          "warned": ["production-url"],
+          "failed": [
+            "editorconfig",
+            "dependabot",
+            "ci",
+            "tests",
+            "typecheck",
+            "formatter",
+            "env-example"
+          ],
+          "not-applicable": [
+            "ci-gates",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "dependabot",
+          "places": 1,
+          "label": "true",
+          "note": "Declares dependencies, and no file updates them."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "ci",
+          "places": 1,
+          "label": "true",
+          "note": "No workflow."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "tests",
+          "places": 1,
+          "label": "true",
+          "note": "No test file."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "typecheck",
+          "places": 1,
+          "label": "true",
+          "note": "Only `next build` compiles the types."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "formatter",
+          "places": 1,
+          "label": "true",
+          "note": "No formatter declared or run."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 1,
+          "label": "true",
+          "note": "The home page reads a token, and no file lists it."
+        }
+      ]
+    },
+    {
+      "repo": "expressjs/cors",
+      "commit": "5317ebe670db2aaebc1d496eb5d33493deefb3ed",
+      "why": "Plain JavaScript with old conventions.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": ["editorconfig"],
+          "not-applicable": [
+            "typecheck",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        }
+      ]
+    },
+    {
+      "repo": "unjs/ofetch",
+      "commit": "1dbc37fd1ceab832fc7c90cad81b1091c95ba563",
+      "why": "A small TypeScript library that formats through its lint script.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "dependabot",
+            "ci",
+            "ci-gates",
+            "tests",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "single-language"
+          ],
+          "warned": ["production-url"],
+          "failed": ["typecheck"],
+          "not-applicable": [
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "typecheck",
+          "places": 1,
+          "label": "true",
+          "note": "A TypeScript library whose CI lints, builds and runs vitest, and no compiler."
+        }
+      ]
+    },
+    {
+      "repo": "BrasilAPI/BrasilAPI",
+      "commit": "0c229b4e56d0c8f789e1162b6a71d6ea1d54fc8b",
+      "why": "A Brazilian Next.js API: phones, e-mails and Portuguese.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "ci-gates",
+            "tests",
+            "formatter",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone"
+          ],
+          "warned": ["production-url", "single-language"],
+          "failed": ["dependabot", "env-example", "hooks-executable"],
+          "not-applicable": [
+            "typecheck",
+            "notice",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-config-exec"],
+          "failed": ["hardcoded-secret", "hidden-unicode"],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "dependabot",
+          "places": 1,
+          "label": "true",
+          "note": "Declares dependencies, and no file updates them."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 3,
+          "label": "false",
+          "note": "Vercel and AWS Lambda set these three by themselves."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "env-example",
+          "places": 1,
+          "label": "true",
+          "note": "An address a script lets a person replace, in no list."
+        },
+        {
+          "ruler": "rebar-check",
+          "rule": "hooks-executable",
+          "places": 1,
+          "label": "true",
+          "note": "husky 8 points git at .husky/, so the mode of this file decides, and it is 644."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hardcoded-secret",
+          "places": 1,
+          "label": "true",
+          "note": "A key written in the source, encoded in base64."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hidden-unicode",
+          "places": 2,
+          "label": "true",
+          "note": "Zero-width spaces that came with pasted text, in a document and in data."
+        }
+      ]
+    },
+    {
+      "repo": "pallets/click",
+      "commit": "656c391b60c93f2cb052967f7e9c66a8d678900d",
+      "why": "Python, with documentation in reStructuredText.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-config-exec"],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "linuxscout/pyarabic",
+      "commit": "19d18467235a20c1b7ef45adc37b18401bf508c1",
+      "why": "Arabic text in code: joiners and right-to-left marks.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "failed": ["editorconfig"],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "failed": ["hidden-unicode"],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hidden-unicode",
+          "places": 4,
+          "label": "true",
+          "note": "A mark after a Latin name and a byte order mark in the middle of two documents."
+        }
+      ]
+    },
+    {
+      "repo": "indic-transliteration/indic_transliteration_py",
+      "commit": "19ab606bb483e7268ed66750a4f36cb930bc40f8",
+      "why": "Indic scripts, where words need invisible joiners.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "raw-hex",
+            "single-language"
+          ],
+          "failed": ["editorconfig"],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "control-bytes",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["hidden-unicode", "agent-bypass-invocation"],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        }
+      ]
+    },
+    {
+      "repo": "charmbracelet/glow",
+      "commit": "6ede681f674bf55802295860dd53cd43cdbfb50e",
+      "why": "Go, a terminal program with escape codes on purpose.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "editorconfig",
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "single-language"
+          ],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "notice",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete",
+            "raw-hex"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "env-committed",
+            "disabled-defense",
+            "hardcoded-secret",
+            "hidden-unicode",
+            "control-bytes",
+            "agent-bypass-invocation",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "unpinned-remote-exec"
+          ],
+          "not-applicable": [
+            "password-without-kdf",
+            "agent-config-exec",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "indirect-exec-change",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "repo": "sharkdp/bat",
+      "commit": "61398f0338a76f4d0295ef0abe0b326b514322a9",
+      "why": "Rust, submodules, and fixtures in odd encodings.",
+      "expected": {
+        "rebar-check": {
+          "passed": [
+            "ci",
+            "tests",
+            "license",
+            "readme",
+            "notice",
+            "gate-with-placeholder",
+            "phone",
+            "production-url",
+            "raw-hex",
+            "single-language"
+          ],
+          "failed": ["editorconfig"],
+          "not-applicable": [
+            "dependabot",
+            "ci-gates",
+            "typecheck",
+            "formatter",
+            "env-example",
+            "hooks-executable",
+            "ai-coauthorship",
+            "git-identity",
+            "fake-ui",
+            "orphan-schema",
+            "content-outside-code",
+            "shadcn-complete"
+          ]
+        },
+        "rebar-security": {
+          "passed": [
+            "disabled-defense",
+            "hardcoded-secret",
+            "agent-config-exec",
+            "hidden-markdown-directive",
+            "mixed-script-token",
+            "indirect-exec-change",
+            "unpinned-remote-exec"
+          ],
+          "warned": ["agent-bypass-invocation"],
+          "failed": ["env-committed", "hidden-unicode", "control-bytes"],
+          "not-applicable": [
+            "password-without-kdf",
+            "mcp-server-launch",
+            "ai-workflow-untrusted-input",
+            "mcp-ansi-escape",
+            "instruction-provenance",
+            "mcp-integrity"
+          ]
+        }
+      },
+      "failures": [
+        {
+          "ruler": "rebar-check",
+          "rule": "editorconfig",
+          "places": 1,
+          "label": "true",
+          "note": "No .editorconfig at the root."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "env-committed",
+          "places": 2,
+          "label": "false",
+          "note": "Samples for the syntax highlighter, with no value in them."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "hidden-unicode",
+          "places": 1,
+          "label": "true",
+          "onPurpose": true,
+          "note": "A list of characters for the pager to draw."
+        },
+        {
+          "ruler": "rebar-security",
+          "rule": "control-bytes",
+          "places": 309,
+          "label": "true",
+          "onPurpose": true,
+          "note": "Terminal output and a table of control characters, for the pager to draw."
+        }
+      ]
+    }
+  ]
+}

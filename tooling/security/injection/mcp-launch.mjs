@@ -54,6 +54,7 @@
  * especNpm(espec) -> { remoto, tipo?, fixado?, nome? }
  * mcpRemoteAbaixo(palavra) -> boolean     the word names mcp-remote below 0.1.16 or unversioned
  * palavras(texto) -> string[]
+ * semPrefixo(argv) -> string[] | null    the words after `sudo`, `env X=1`, `timeout 5`, ...
  * `arquivosReferenciados(dir) -> Array<{ caminho, arquivo, servidor }>`
  *   Tracked files a launch names in command or args, resolved from the client's
  *   project folder (and `cwd`). mcp-ansi-escape takes these as candidates.
@@ -63,6 +64,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { lerJsonc, lerToml, lerYaml } from './formats.mjs'
 import { pacotesComoNopt, pacotesComoNpx } from './opcoes-npm.mjs'
@@ -351,8 +353,11 @@ export function lerConfigsMcp(indice) {
     const problemas = problemasDeLeitura(entrada, indice)
     if (problemas.length) {
       duros.push(
-        `${onde(arquivo, 1, 1)} cannot be trusted as read (${problemas.join(', ')}): ` +
-          'the client may start something this rule never saw (not exemptable)',
+        achado(
+          { caminho: arquivo, linha: 1, coluna: 1 },
+          `cannot be trusted as read (${problemas.join(', ')}): ` +
+            'the client may start something this rule never saw (not exemptable)',
+        ),
       )
     }
     if (entrada.texto === null) continue
@@ -360,8 +365,10 @@ export function lerConfigsMcp(indice) {
     const lido = config.formato === 'toml' ? lerToml(entrada.texto) : lerJsonc(entrada.texto)
     if (lido.erro) {
       duros.push(
-        `${onde(arquivo, lido.erro.linha, lido.erro.coluna)} cannot be parsed: ` +
-          `${escaparSaida(lido.erro.mensagem, { limite: 80 })} (not exemptable)`,
+        achado(
+          { caminho: arquivo, linha: lido.erro.linha, coluna: lido.erro.coluna },
+          `cannot be parsed: ${escaparSaida(lido.erro.mensagem, { limite: 80 })} (not exemptable)`,
+        ),
       )
       continue
     }
@@ -376,8 +383,11 @@ export function lerConfigsMcp(indice) {
       if (config.compartilhado && !noCaminho) continue
       const ultima = d.ocorrencias[d.ocorrencias.length - 1]
       duros.push(
-        `${onde(arquivo, ultima.linha, ultima.coluna)} duplicate key ` +
-          `${texto40(d.ponteiro || '/')}: clients disagree on which copy runs (not exemptable)`,
+        achado(
+          { caminho: arquivo, linha: ultima.linha, coluna: ultima.coluna },
+          `duplicate key ${texto40(d.ponteiro || '/')}: clients disagree on which copy runs ` +
+            '(not exemptable)',
+        ),
       )
     }
 
@@ -394,7 +404,10 @@ export function lerConfigsMcp(indice) {
     if (container === null || typeof container !== 'object' || Array.isArray(container)) {
       const p = lido.posicoes.get(base) || { linha: 1, coluna: 1 }
       duros.push(
-        `${onde(arquivo, p.linha, p.coluna)} ${config.caminho.join('.')} is not an object (not exemptable)`,
+        achado(
+          { caminho: arquivo, linha: p.linha, coluna: p.coluna },
+          `${config.caminho.join('.')} is not an object (not exemptable)`,
+        ),
       )
       continue
     }
@@ -578,6 +591,15 @@ const ROTULO_DO_GRUPO = {
 }
 const ORDEM_DOS_ROTULOS = ['remote-url', 'remote-package', 'shell', 'exec-flag', 'local']
 
+/** What each label means, for the report. */
+const O_QUE_INICIA = {
+  'remote-url': 'a server at another address',
+  'remote-package': 'a package downloaded when it starts',
+  shell: 'a shell command',
+  'exec-flag': 'code written in its arguments',
+  local: 'a local program',
+}
+
 function grupoDe(m, linha) {
   const achado = Object.entries(m.groups || {}).find(([, v]) => v !== undefined)
   if (!achado) throw new Error(`mcp-server-launch table row ${linha[0]} has no named group`)
@@ -708,7 +730,7 @@ const ATRIBUICAO = /^[A-Za-z_][A-Za-z0-9_]*=/
  * one. `env -S` is not stripped here: its next word is a command line to split,
  * which the caller does.
  */
-function semPrefixo(seg) {
+export function semPrefixo(seg) {
   if (!seg.length) return null
   if (ATRIBUICAO.test(seg[0])) {
     let k = 0
@@ -1306,10 +1328,11 @@ export function checarMcpLaunch(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, molde 
 
   // A malformed allowlist line exempts nothing and fails every injection rule:
   // a bypass that cannot be read is not accepted.
-  const itensDuros = allowlist.erros.map(
-    (x) =>
-      `${onde(NOME_DA_ALLOWLIST, x.linha, x.coluna)} ${escaparSaida(x.mensagem, { limite: 120 })} ` +
-      '(not exemptable)',
+  const itensDuros = allowlist.erros.map((x) =>
+    achado(
+      { caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna },
+      `${escaparSaida(x.mensagem, { limite: 120 })} (not exemptable)`,
+    ),
   )
   itensDuros.push(...duros)
   const itensSemAceite = []
@@ -1359,14 +1382,23 @@ export function checarMcpLaunch(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, molde 
     const cabeca =
       `${onde(s.arquivo, s.linha, s.coluna)} server ${texto40(s.nome)} ` +
       `[${rotulos.join(', ')}] fingerprint sha256:${s.impressao}`
+    // The report leaves the 64 digits out: `--suggest-allowlist` prints the whole line.
+    const lugar = { caminho: s.arquivo, linha: s.linha, coluna: s.coluna }
+    const quem = `${texto40(s.nome)}: ${rotulos.map((x) => O_QUE_INICIA[x]).join(', ') || 'a server'}`
     const doMolde = !razoes.length && aceitosPeloMolde.has(s.impressao)
     const porEntrada =
       !doMolde &&
       allowlist.aceita(REGRA, { arquivo: s.arquivo, servidor: s.nome, sha256: s.impressao })
     if (razoes.length) {
-      itensDuros.push(`${cabeca} — ${razoes.join('; ')} (not exemptable)`)
+      itensDuros.push(
+        achado(
+          lugar,
+          `${quem}; ${razoes.join('; ')}; no entry can accept it`,
+          `${cabeca} — ${razoes.join('; ')} (not exemptable)`,
+        ),
+      )
     } else if (!doMolde && !porEntrada) {
-      itensSemAceite.push(cabeca)
+      itensSemAceite.push(achado(lugar, quem, cabeca))
       sugerirEntrada(r, REGRA, { arquivo: s.arquivo, servidor: s.nome, sha256: s.impressao })
     } else if (porEntrada) {
       aceitosPorEntrada++
@@ -1381,6 +1413,7 @@ export function checarMcpLaunch(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, molde 
     : null
 
   const itens = [...itensDuros, ...itensSemAceite]
+  relatar(r, FALHA, itens)
   if (itens.length) {
     const partes = [
       `${itens.length} MCP launch ${plural(itens.length, 'finding', 'findings')}: ${resumir(itens)}`,
@@ -1408,6 +1441,7 @@ export function checarMcpLaunch(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, molde 
     )
   }
   if (avisoObsoletas) notas.push(avisoObsoletas)
+  relatar(r, AVISO, notas)
   if (!servidores.length) {
     if (notas.length) return { nota: notas.join(' · ') }
     return declaram

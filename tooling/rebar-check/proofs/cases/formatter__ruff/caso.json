@@ -1,0 +1,4 @@
+{
+  "rule": "formatter",
+  "why": "A repository with a package.json and Python in it is one repository, and `ruff format --check` in its CI is the format being enforced. The v0.1.0 release notes listed it as a known false positive, still open. The fail side is `ruff format` with no flag, which rewrites the files and exits 0: nothing fails when a file is out of shape. `ruff check` is not in the pair on purpose: it is a linter, and it says nothing about layout."
+}

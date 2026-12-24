@@ -41,7 +41,7 @@
  *   `regua_sem_pino`: the version runs rebar unpinned when `regua: true` is called.
  *   `ganchos_antigos`: the version predates the English hook file names.
  *
- * alvosDoServidor(indice) -> Map<caminho, { arquivo, linha, coluna }>
+ * alvosDoServidor(indice) -> `Map<caminho, { arquivo, linha, coluna }>`
  *   Tracked MCP configs whose launch names a path ending in `.rebar/mcp.mjs`,
  *   resolved from the client's project folder (or a relative `cwd`); the first
  *   config wins, so one file is judged once.
@@ -51,13 +51,13 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { lerConfigsMcp, palavras } from './mcp-launch.mjs'
 import {
   NOME_DA_ALLOWLIST,
   lerAllowlist,
   lerIndice,
-  onde,
   problemasDeLeitura,
   resumir,
 } from './reader.mjs'
@@ -171,14 +171,16 @@ export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
   // This rule exempts nothing, and a malformed allowlist still fails it: every
   // injection rule refuses a bypass that cannot be read, so no rule is the one
   // that stays green over it.
-  const itens = lerAllowlist(dir).erros.map(
-    (x) =>
-      `${onde(NOME_DA_ALLOWLIST, x.linha, x.coluna)} ${escaparSaida(x.mensagem, { limite: 120 })} ` +
-      '(not exemptable)',
+  const itens = lerAllowlist(dir).erros.map((x) =>
+    achado(
+      { caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna },
+      `${escaparSaida(x.mensagem, { limite: 120 })} (not exemptable)`,
+    ),
   )
 
   const alvos = alvosDoServidor(indice)
   if (!alvos.size) {
+    relatar(r, FALHA, itens)
     if (itens.length) return `${itens.length} MCP server integrity finding(s): ${resumir(itens)}`
     return na(SEM_ALVO)
   }
@@ -187,19 +189,25 @@ export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
   const total = versoes.length
   const notas = []
   for (const [p, { arquivo, linha, coluna }] of alvos) {
-    const cfg = onde(arquivo, linha, coluna)
+    const cfg = { caminho: arquivo, linha, coluna }
     const nome = escaparSaida(p, { limite: 120 })
     const e = indice.porCaminho.get(p)
     if (!e) {
       itens.push(
-        `${cfg} launches ${nome}, which git does not track — the client runs whatever is on disk`,
+        achado(
+          cfg,
+          `launches ${nome}, which git does not track — the client runs whatever is on disk`,
+        ),
       )
       continue
     }
     if (e.symlink || e.viaSymlink) {
       itens.push(
-        `${cfg} launches ${nome}, a symbolic link — the generator never writes one, and the bytes ` +
-          'judged would not be the bytes run',
+        achado(
+          cfg,
+          `launches ${nome}, a symbolic link — the generator never writes one, and the bytes ` +
+            'judged would not be the bytes run',
+        ),
       )
       continue
     }
@@ -208,10 +216,10 @@ export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
       const lista = [
         ...new Set([e.estado !== 'ok' ? e.estado : null, ...problemas].filter(Boolean)),
       ]
-      itens.push(
-        `${nome} cannot be verified as read (${lista.join(', ') || 'unreadable'}): the client may ` +
-          'run something other than what git stores',
-      )
+      const texto =
+        `cannot be verified as read (${lista.join(', ') || 'unreadable'}): the client may ` +
+        'run something other than what git stores'
+      itens.push(achado(p, texto, `${nome} ${texto}`))
       continue
     }
     // The raw index bytes, with no line-ending normalization: none of the six
@@ -220,17 +228,23 @@ export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
     const h = createHash('sha256').update(e.bytes).digest('hex')
     const v = versoes.find((x) => x.sha256 === h)
     if (!v) {
+      const texto = `matches none of the ${total} MCP server versions rebar ever generated`
       itens.push(
-        `${nome} (blob ${e.oid.slice(0, 7)}, sha256:${h.slice(0, 12)}) matches none of the ${total} ` +
-          'MCP server versions rebar ever generated — the MCP client runs these bytes on every ' +
-          'session; restore a known version, or launch a modified server under another file name ' +
-          `and accept that launch in ${NOME_DA_ALLOWLIST}`,
+        achado(
+          p,
+          texto,
+          `${nome} (blob ${e.oid.slice(0, 7)}, sha256:${h.slice(0, 12)}) ${texto} — the MCP ` +
+            'client runs these bytes on every session; restore a known version, or launch a ' +
+            'modified server under another file name and accept that launch in ' +
+            NOME_DA_ALLOWLIST,
+        ),
       )
       continue
     }
     if (v.atual) continue
     const origem = v.desde && v.data ? `, first shipped ${v.desde.slice(0, 7)} on ${v.data}` : ''
-    const qual = `${nome} is version ${v.ordem} of ${total} of rebar's MCP server template (blob ${v.blob.slice(0, 7)}${origem})`
+    const versao = `is version ${v.ordem} of ${total} of rebar's MCP server template`
+    const qual = `${nome} ${versao} (blob ${v.blob.slice(0, 7)}${origem})`
     // WHAT UPDATING TAKES DEPENDS ON THE VERSION. Measured on a clone of
     // rebar-site (version 2) on 2026-09-13: the server file alone made
     // rebar_verificar report two rules DESARMADA, because version 2 predates
@@ -246,15 +260,23 @@ export function checarMcpIntegrity(r, { tabela = TABELA } = {}) {
       : 'to update, copy new/gate/arquivos/mcp-rebar.mjs from the rebar commit your CI pins over ' +
         `${nome} and commit it; the current server reads that pin from .github/workflows/verificar.yml`
     if (v.recusada) {
-      itens.push(`${qual}, which this rule refuses: ${v.recusada} — ${atualizar}`)
+      itens.push(
+        achado(
+          p,
+          `${versao}, which this rule refuses: ${v.recusada}; ${atualizar}`,
+          `${qual}, which this rule refuses: ${v.recusada} — ${atualizar}`,
+        ),
+      )
       continue
     }
     const semPino = v.regua_sem_pino
       ? ', which runs github:Navesz/rebar unpinned when `rebar_verificar {regua: true}` is called'
       : ''
-    notas.push(`${qual}${semPino}; ${atualizar}`)
+    notas.push(achado(p, `${versao}${semPino}; ${atualizar}`, `${qual}${semPino}; ${atualizar}`))
   }
 
+  relatar(r, FALHA, itens)
+  relatar(r, AVISO, notas)
   if (itens.length) return `${itens.length} MCP server integrity finding(s): ${resumir(itens)}`
   if (notas.length) return { nota: notas.join(' · ') }
   return null

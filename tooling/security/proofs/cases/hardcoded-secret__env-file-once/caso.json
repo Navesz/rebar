@@ -1,0 +1,28 @@
+{
+  "rule": "hardcoded-secret",
+  "why": "A tracked .env was two failures: `env-committed` by its name and this rule by the same name, because the scanner this rule runs also serves the commit hook, which has no other. Measured on 2026-12-24 on the corpus: five files of devcontainers/templates and two of sharkdp/bat were charged twice each. The pass side tracks a .env and this rule leaves it to the other one. The fail side tracks .env.example.local, which `env-committed` reads as documentation and the scanner does not, and the scanner never opens a file it judges by its name: whoever drops every finding of that kind, instead of the ones the other rule names, leaves that file read by nobody.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": ".env",
+        "base64": "UE9SVD0zMDAwCg=="
+      },
+      {
+        "caminho": "src/app.mjs",
+        "base64": "ZXhwb3J0IGNvbnN0IGEgPSAxCg=="
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": ".env.example.local",
+        "base64": "UE9SVD0zMDAwCg=="
+      },
+      {
+        "caminho": "src/app.mjs",
+        "base64": "ZXhwb3J0IGNvbnN0IGEgPSAxCg=="
+      }
+    ]
+  }
+}

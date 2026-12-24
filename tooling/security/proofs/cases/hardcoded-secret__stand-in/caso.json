@@ -1,0 +1,20 @@
+{
+  "rule": "hardcoded-secret",
+  "why": "Measured on sindresorhus/ky at 1feef4d: 8 findings and none true, the value secret123 in the readme and in a JSDoc block, and a Bearer header whose token is the word expired-token in four tests. The output told the project to rotate them. A value that names itself as a credential is a stand-in in a test, a document or a comment, and there it is a warning with its position printed, never a silence. The pass side is that value in a test. The fail side is the SAME line in src/, where it is a real password and a bad one: the value alone releases nothing. The other half, a value of real shape in a test, is locked by the `value-is-the-word` case. Whoever keys the warning on the folder alone turns that one green; whoever keys it on the value alone turns this fail side green.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": "tests/client.test.js",
+        "base64": "ZXhwb3J0IGNvbnN0IGNsaWVudCA9IGFwaSh7IHRva2VuOiAnc2VjcmV0MTIzJyB9KQo="
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": "src/client.js",
+        "base64": "ZXhwb3J0IGNvbnN0IGNsaWVudCA9IGFwaSh7IHRva2VuOiAnc2VjcmV0MTIzJyB9KQo="
+      }
+    ]
+  }
+}

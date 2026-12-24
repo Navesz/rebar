@@ -36,10 +36,24 @@ npm run prove            # rebar-check rules
 npm run prove-security   # rebar-security rules
 ```
 
+Then see what it does to code nobody wrote for it. The corpus holds 20 public repositories at
+fixed commits, with the verdict every rule should give, and a rule that changes any of them has
+to say so in the pull request:
+
+```bash
+node tooling/corpus/run.mjs            # clones what is missing, runs both rulers, compares
+node tooling/corpus/run.mjs --record   # writes the new outcomes and lists what to judge
+```
+
+A rule also says four things to whoever it fails, next to its `titulo`: `falha` (the headline,
+one form for one place and one for several), `porque` (why it matters), `conserto` (what to do)
+and, when it can warn, `aviso`. It hands its findings to `relatar`, one by one with their place.
+
 ## Before opening a pull request
 
 ```bash
 npm ci
+npm ci --prefix mcp      # the MCP server is a package of its own, and the gate runs it
 npm run install-hooks    # points core.hooksPath at tooling/hooks
 npm run verify           # the whole gate, the same sequence CI runs
 ```
@@ -55,6 +69,7 @@ together with the change that made them stale:
 | `mcp/rules.generated.json` | `node mcp/generate.mjs` |
 | numbers in the READMEs and in `ESTADO.md` | `node tooling/numbers.mjs` |
 | `docs/assets/rebar-scoreboard.svg` (the scoreboard image in the READMEs) | `node tooling/scoreboard.mjs` |
+| the table in `tooling/corpus/README.md` | `node tooling/corpus/run.mjs --table` |
 
 The gate names the right command when one of them is out of date.
 

@@ -1,0 +1,5 @@
+{
+  "name": "lib",
+  "scripts": { "lint": "eslint ." },
+  "devDependencies": { "eslint": "^8" }
+}

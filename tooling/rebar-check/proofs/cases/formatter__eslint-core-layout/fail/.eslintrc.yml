@@ -1,0 +1,4 @@
+root: true
+rules:
+  indent: "off"
+  no-undef: error

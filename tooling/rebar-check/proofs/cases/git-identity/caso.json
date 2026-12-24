@@ -1,6 +1,6 @@
 {
   "rule": "git-identity",
-  "why": "The real failure is the same person committing now as `Ana Souza <...@users.noreply.github.com>`, now as `ana <ana@empresa.com.br>`: the public history starts carrying the personal e-mail and `git shortlog` counts two people where there is one. The pass side has TWO commits with the identical identity, so a rule that counted commits instead of distinct name/e-mail combinations would fail there and the proof would accuse.",
+  "why": "The real failure is the same person committing now as `Ana Souza <...@users.noreply.github.com>`, now as `ana <ana@empresa.com.br>`: the public history starts carrying the personal e-mail and `git shortlog` counts two people where there is one. The pass side has TWO commits with the identical identity, so a rule that counted commits instead of distinct name/e-mail combinations would fail there and the proof would accuse. Both sides track the same `.rebar-coauthors`: without it the rule is not applicable, and the collision is what this case is about.",
   "pass": {
     "commits": [
       {

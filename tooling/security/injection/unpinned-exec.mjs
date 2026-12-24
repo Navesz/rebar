@@ -48,6 +48,7 @@
 
 import { posix } from 'node:path'
 
+import { FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
 import { lerJsonc, lerYaml } from './formats.mjs'
 import { classificarLancamento, lerConfigsMcp, palavras } from './mcp-launch.mjs'
@@ -636,6 +637,14 @@ function trechosDeInstrucao(caminho, texto) {
 
 // ─────────────────────────────────────────────────────────────── the rule
 
+/** One unpinned launch. The spec itself is repository text and goes out as a fingerprint. */
+const semPino = (caminho, pos, texto, espec) =>
+  achado(
+    { caminho, linha: pos.linha, coluna: pos.coluna },
+    texto,
+    `${onde(caminho, pos.linha, pos.coluna)} ${texto} ${impressao(espec)}`,
+  )
+
 export function checarUnpinnedExec(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL } = {}) {
   const tabelas = { EXECUTORES_REMOTOS, SINAIS_DE_SHELL }
   const dir = r && typeof r === 'object' ? r.dir : r
@@ -647,10 +656,11 @@ export function checarUnpinnedExec(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL } = 
   // although this rule exempts nothing: a bypass that cannot be read is refused
   // everywhere, and a rule that stayed green over it would be the exception an
   // attacker looks for.
-  const duros = lerAllowlist(dir).erros.map(
-    (x) =>
-      `${onde(NOME_DA_ALLOWLIST, x.linha, x.coluna)} ${escaparSaida(x.mensagem, { limite: 120 })} ` +
-      '(not exemptable)',
+  const duros = lerAllowlist(dir).erros.map((x) =>
+    achado(
+      { caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna },
+      `${escaparSaida(x.mensagem, { limite: 120 })} (not exemptable)`,
+    ),
   )
 
   const achados = new Map()
@@ -677,10 +687,7 @@ export function checarUnpinnedExec(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL } = 
         cursores.set(espec, pos.linha + 1)
         const chave = `${caminho}\0${pos.linha}\0${espec}`
         if (!achados.has(chave)) {
-          achados.set(
-            chave,
-            `${onde(caminho, pos.linha, pos.coluna)} ${familia}-family runner, ${tipo} ${impressao(espec)}`,
-          )
+          achados.set(chave, semPino(caminho, pos, `${familia}-family runner, ${tipo}`, espec))
         }
       }
     }
@@ -744,7 +751,7 @@ export function checarUnpinnedExec(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL } = 
           if (!achados.has(chave)) {
             achados.set(
               chave,
-              `${onde(s.arquivo, pos.linha, pos.coluna)} ${execucao.familia}-family runner, ${tipo} ${impressao(espec)}`,
+              semPino(s.arquivo, pos, `${execucao.familia}-family runner, ${tipo}`, espec),
             )
           }
         }
@@ -753,6 +760,7 @@ export function checarUnpinnedExec(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL } = 
   }
 
   const itens = [...duros, ...achados.values()]
+  relatar(r, FALHA, itens)
   if (itens.length) {
     const partes = [`${itens.length} remote execution(s) without a commit pin: ${resumir(itens)}`]
     if (achados.size) {

@@ -69,6 +69,7 @@
 // This file holds no raw invisible, bidi, tag or control character and no escape
 // of one spelled as text: every code point is a hex number.
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { IGNORAVEIS, escaparSaida, naFaixa } from '../texto-seguro.mjs'
 import { SEQUENCIAS_DE_TAG } from './emoji-17.mjs'
 import { escapesDecodificados, lerFrontmatter } from './formats.mjs'
@@ -295,6 +296,15 @@ export function classificar(texto, tipo, { conteudo = false } = {}) {
     naFaixa(b, ALFABETICO) &&
     mesmaEscritaDeJuncao(a, b)
 
+  // GitHub makes the anchor of a heading by dropping its emoji and keeping the selector
+  // that followed it, so a table of contents that works carries one U+FE0F right after
+  // the `#`, or right after the quote of an `id`. Measured on 2026-12-24: 3 of the 20
+  // repositories of tooling/corpus failed on it, and deleting it breaks their links.
+  // ONE selector, at the first position of the anchor, before the hyphen: a place that
+  // holds one bit cannot carry a sentence.
+  const abreAncora = (pos) =>
+    /(?:\]\([^()\s]*#|\b(?:id|name|href)=["'][^"'\s]*)$/.test(t.slice(Math.max(0, pos - 200), pos))
+
   const tamanhoDe = (c) => (c > 0xffff ? 2 : 1)
   // A letter above ASCII: a virama on a Latin letter is no Indic context.
   const letraVisivel = (c) => c > 0x7f && naFaixa(c, ALFABETICO) && !ignoravel(c)
@@ -418,6 +428,8 @@ export function classificar(texto, tipo, { conteudo = false } = {}) {
       // every RGI keycap carries U+20E3; a second selector in a row fails.
       if ((naFaixa(ant, EXT_PICT) && !antD) || (ehTecla(ant) && prox === 0x20e3))
         r('isento', 'emoji-presentation')
+      else if (tipo === 'prosa' && c === 0xfe0f && prox === 0x2d && abreAncora(inicio))
+        r('isento', 'heading-anchor')
       else r('reprova', 'variation-selector')
       continue
     }
@@ -639,13 +651,14 @@ export function checarHiddenUnicode(r) {
    */
   const registrar = (
     achados,
-    { chave, local, estrito, dentroDaAllowlist = false, codigo = false },
+    { chave, local, lugar, estrito, dentroDaAllowlist = false, codigo = false, detalhe = '' },
   ) => {
     let grupo = null
     const fechar = () => {
       if (!grupo) return
       const { a, quantos } = grupo
-      const item = `${local(a.indice)} ${rotulo(a.cp)} ${a.motivo}${quantos > 1 ? ` x${quantos}` : ''}`
+      const texto = `${rotulo(a.cp)} ${a.motivo}${quantos > 1 ? ` x${quantos}` : ''}`
+      const item = achado(lugar(a.indice), texto + detalhe, `${local(a.indice)} ${texto}`)
       if (a.veredito === 'reprova') {
         falhas.push(item)
         pontosReprovados += quantos
@@ -698,6 +711,8 @@ export function checarHiddenUnicode(r) {
           const p = posicao(e.caminho, i)
           return `name ${onde(e.caminho, p.linha, p.coluna)}`
         },
+        lugar: () => ({ caminho: e.caminho }),
+        detalhe: ' in the file name',
       })
     }
     if (e.symlink && e.symlink.alvo) {
@@ -709,6 +724,8 @@ export function checarHiddenUnicode(r) {
           dentroDaAllowlist: e.caminho === NOME_DA_ALLOWLIST,
           local: (i) =>
             `symlink ${escaparSaida(e.caminho)} target 1:${posicao(e.symlink.alvo, i).coluna}`,
+          lugar: () => ({ caminho: e.caminho }),
+          detalhe: ' in the target of this link',
         })
       }
     }
@@ -734,6 +751,7 @@ export function checarHiddenUnicode(r) {
         const p = posicao(texto, i)
         return onde(e.caminho, p.linha, p.coluna)
       },
+      lugar: (i) => ({ caminho: e.caminho, ...posicao(texto, i) }),
     }
     const crus = classificar(texto, e.tipo, { conteudo: true })
     if (crus.length) registrar(crus, comum)
@@ -766,7 +784,11 @@ export function checarHiddenUnicode(r) {
         escapados,
         porOnde === e.caminho
           ? comum
-          : { ...comum, local: (i) => `${comum.local(i)} read as ${escaparSaida(porOnde)}` },
+          : {
+              ...comum,
+              local: (i) => `${comum.local(i)} read as ${escaparSaida(porOnde)}`,
+              detalhe: ` read as ${escaparSaida(porOnde)}`,
+            },
       )
     }
   }
@@ -789,6 +811,8 @@ export function checarHiddenUnicode(r) {
         const p = posicao(commit.mensagem, i)
         return `commit ${commit.id.slice(0, 12)}:${p.linha}:${p.coluna}`
       },
+      lugar: (i) => ({ commit: commit.id, ...posicao(commit.mensagem, i) }),
+      detalhe: ' in the commit message',
     })
   }
 
@@ -804,44 +828,71 @@ export function checarHiddenUnicode(r) {
       (m) => e.viaSymlink === null || PROBLEMAS_DO_CAMINHO.includes(m),
     )
     if (motivos.length)
-      ilegiveis.push(`${escaparSaida(e.caminho)} unreadable-agent-file (${motivos.join(', ')})`)
+      ilegiveis.push(
+        achado(
+          e.caminho,
+          `cannot be read the way the agent reads it: ${motivos.join(', ')}`,
+          `${escaparSaida(e.caminho)} unreadable-agent-file (${motivos.join(', ')})`,
+        ),
+      )
   }
 
   // 5. A malformed allowlist line fails every injection rule.
-  const errosDaAllowlist = allowlist.erros.map(
-    (x) =>
-      `${NOME_DA_ALLOWLIST}:${x.linha}:${x.coluna} malformed allowlist line: ${escaparSaida(x.mensagem, { limite: 120 })}`,
+  const errosDaAllowlist = allowlist.erros.map((x) =>
+    achado(
+      { caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna },
+      `malformed allowlist line: ${escaparSaida(x.mensagem, { limite: 120 })}`,
+    ),
   )
 
   const notas = []
+  relatar(r, AVISO, avisos)
   if (avisos.length) notas.push(`${pontosAvisados} code point(s) to review: ${resumir(avisos)}`)
   if (indice.gitlinks.length) {
     const nomes = indice.gitlinks.map((g) => escaparSaida(g.caminho))
+    relatar(
+      r,
+      AVISO,
+      indice.gitlinks.map((g) => achado(g.caminho, 'a submodule, not scanned')),
+    )
     notas.push(`${nomes.length} submodule(s) not scanned: ${resumir(nomes, 3)}`)
   }
   if (truncados.length) {
     const nomes = truncados.map((c) => escaparSaida(c))
+    relatar(
+      r,
+      AVISO,
+      truncados.map((c) => achado(c, 'over 8 MiB, scanned only in part')),
+    )
     notas.push(`${nomes.length} blob(s) over 8 MiB scanned only in part: ${resumir(nomes, 3)}`)
   }
   if (ausentes.length) {
     const nomes = ausentes.map((c) => escaparSaida(c))
+    relatar(
+      r,
+      AVISO,
+      ausentes.map((c) => achado(c, 'not scanned: missing from the object store')),
+    )
     notas.push(
       `${nomes.length} blob(s) missing from the object store, not scanned: ${resumir(nomes, 3)}`,
     )
   }
   const obsoletas = allowlist.obsoletas(REGRA)
+  const daLista = []
   if (obsoletas)
-    notas.push(
+    daLista.push(
       `${obsoletas} ${NOME_DA_ALLOWLIST} entr${obsoletas === 1 ? 'y' : 'ies'} for ${REGRA} ${obsoletas === 1 ? 'exempts' : 'exempt'} nothing`,
     )
   if (allowlist.naoRastreada)
-    notas.push(`${NOME_DA_ALLOWLIST} exists on disk but is not tracked, so it exempts nothing`)
+    daLista.push(`${NOME_DA_ALLOWLIST} exists on disk but is not tracked, so it exempts nothing`)
   // Only when the file is tracked, in use, and nobody owns it.
   if (allowlist.rastreada && isentadosPelaAllowlist > 0 && !allowlist.cobertaPorCodeowners) {
-    notas.push(
+    daLista.push(
       `${NOME_DA_ALLOWLIST} exempts ${isentadosPelaAllowlist} finding(s) and no CODEOWNERS entry covers it`,
     )
   }
+  notas.push(...daLista)
+  relatar(r, AVISO, daLista)
 
   if (falhas.length || ilegiveis.length || errosDaAllowlist.length) {
     const partes = []
@@ -851,6 +902,7 @@ export function checarHiddenUnicode(r) {
     if (errosDaAllowlist.length)
       partes.push(`${errosDaAllowlist.length} malformed allowlist line(s)`)
     const itens = [...falhas, ...ilegiveis, ...errosDaAllowlist]
+    relatar(r, FALHA, itens)
     const tambem = pontosAvisados ? ` · also ${pontosAvisados} code point(s) to review` : ''
     // A commit is usually published by the time CI reads it, and a generated or
     // vendored bundle is not edited by hand: for those the allowlist is the fix

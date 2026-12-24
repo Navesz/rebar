@@ -1,0 +1,12 @@
+{
+  "name": "prova-typecheck-no-teste",
+  "private": true,
+  "scripts": {
+    "build": "tsc --project tsconfig.dist.json",
+    "test": "npm run build && ava"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "ava": "^6.0.0"
+  }
+}
