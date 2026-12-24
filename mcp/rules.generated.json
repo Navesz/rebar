@@ -20,7 +20,7 @@
     },
     {
       "arquivo": "verify.config.mjs",
-      "sha256": "80fec3f74bc379dd5eb50d083aa94a6f0b7f231dbc2738e774aeb168f9efef3c",
+      "sha256": "a0e93686cda228b8f17779a7325129df4ce04c96254037f5c54d2fff7d9fb56c",
       "daqui": "the gate steps, in order"
     },
     {
@@ -45,7 +45,7 @@
     },
     {
       "arquivo": "package.json",
-      "sha256": "e708a3b3b5a904b320bb03ecc4f6e41fe55110ea00289c026de58741be461a85",
+      "sha256": "8e80ec1a8623e15bac5e8009f7bd492915a5d2e46e93fae4a3c41d2476a85ec0",
       "daqui": "the zero-dependency-at-the-root decision"
     },
     {
@@ -3603,7 +3603,7 @@
           "tooling/scoreboard.mjs",
           "--verificar"
         ],
-        "dica": "The README image no longer matches what rebar-check prints on this repository — regenerate with `node tooling/scoreboard.mjs` and commit the SVG TOGETHER with the change that moved the score."
+        "dica": "A picture of the documents no longer matches what the programs print — regenerate with `node tooling/scoreboard.mjs` and commit the SVG files TOGETHER with the change that moved them."
       },
       {
         "ordem": 10,
@@ -3625,7 +3625,7 @@
           "node",
           "tooling/links/check-links.mjs"
         ],
-        "dica": "Broken link in the documentation: the AI follows the reference, does not find it, and rewrites from scratch."
+        "dica": "A link, a picture or an anchor of the documentation leads nowhere, or one language of a document has a part the others lack. Whoever follows it, a person or an AI, does not find it."
       },
       {
         "ordem": 12,

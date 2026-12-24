@@ -12,6 +12,11 @@ import { escreverLugar } from './achado.mjs'
 
 export const ESQUEMA = 'https://json.schemastore.org/sarif-2.1.0.json'
 const CASA = 'https://github.com/Navesz/rebar'
+/** Where the rules of each ruler are explained. */
+const AJUDA = {
+  'rebar-check': 'docs/HOW-IT-WORKS.md#what-it-checks',
+  'rebar-security': 'tooling/security/README.md#the-rules',
+}
 
 /** What a person reads about one finding, on one line, for a place with no headline. */
 export function mensagemDe(x, a) {
@@ -100,7 +105,7 @@ export function corrida(m, { regras, versao, ancora = 'README.md' }) {
             text: `${x.porque}\n\n${x.conserto}`,
             markdown: `${x.porque}\n\n**Fix.** ${x.conserto}`,
           },
-          helpUri: `${CASA}#what-it-checks`,
+          helpUri: `${CASA}/blob/main/${AJUDA[m.programa]}`,
           defaultConfiguration: { level: x.classe === 'determinística' ? 'error' : 'warning' },
         })),
       },

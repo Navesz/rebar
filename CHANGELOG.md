@@ -5,8 +5,28 @@ from the consumer's side, not from the size of the diff — the rule is in
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Counts are not written here on purpose: the numbers that belong to this tree live
-in the READMEs and in `ESTADO.md`, where `node tooling/numbers.mjs` keeps them
+in the READMEs and in `docs/`, where `node tooling/numbers.mjs` keeps them
 honest. A number copied into a changelog is a number nothing regenerates.
+
+## [0.3.1] — 2026-12-24
+
+The front page answers one question: is this repository safe to open with an AI agent? No
+rule moved, and no verdict with it.
+
+- **The READMEs** open with a catch: one file as a person sees it and as an agent reads it,
+  drawn from a run of `rebar-security` in a wide and a narrow shape. The `scoreboard` step
+  fails when a drawing no longer matches the run.
+- They say to run the scan **from outside the folder**. npm obeys the `.npmrc` of the folder
+  it starts in, and in a repository somebody else wrote that file is theirs.
+- The gate, the proofs, the generator and the origin of the project moved to
+  [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md), in the same three languages. `ESTADO.md` moved
+  to [`docs/ESTADO.md`](docs/ESTADO.md): a link to it at the root is broken now.
+- In a SARIF file, the help of a rule leads to the page that explains it. It pointed at a
+  heading of the README, the same one for both rulers.
+- The README said that `unpinned-remote-exec` fails an unpinned `uses:`. It does not read
+  `uses:`, and the sentence is gone.
+- The `links` step of the gate also checks pictures, anchors into Markdown, HTML attributes
+  and the link around a badge, and holds each translation to the parts of its original.
 
 ## [0.3.0] — 2026-12-24
 

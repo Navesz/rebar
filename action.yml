@@ -17,8 +17,8 @@
 # fails others for — but the shape is the same one, and a ruler that accuses that
 # shape should not ship it.
 name: rebar — repository ruler and merge gate
-# O Marketplace recusa descrição com 125 caracteres ou mais — esta tem 117.
-description: Checks repository shape and known prompt-injection signatures in versioned files, and fails the job on a broken rule.
+# O Marketplace recusa descrição com 125 caracteres ou mais — esta tem 113.
+description: Fails the job when a repository holds a known trap for AI agents, or lacks the engineering basics it should have.
 author: Navesz
 
 branding:

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" role="img" aria-label="rebar">
+  <title>rebar</title>
+  <!-- The mark of rebar-banner.svg on its own, for the first line of the READMEs. -->
+  <defs>
+    <mask id="ribs">
+      <rect width="100" height="100" fill="#fff"/>
+      <rect x="4" y="65.5" width="40" height="3" rx="1.5" fill="#000" transform="rotate(-35 24 67)"/>
+      <rect x="4" y="73.5" width="40" height="3" rx="1.5" fill="#000" transform="rotate(-35 24 75)"/>
+      <rect x="4" y="81.5" width="40" height="3" rx="1.5" fill="#000" transform="rotate(-35 24 83)"/>
+    </mask>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2a05c"/>
+      <stop offset="1" stop-color="#d9701f"/>
+    </linearGradient>
+  </defs>
+  <g mask="url(#ribs)">
+    <rect x="16" y="8" width="16" height="84" rx="3" fill="url(#steel)"/>
+    <rect x="16" y="8" width="68" height="16" rx="3" fill="url(#steel)"/>
+    <rect x="68" y="8" width="16" height="52" rx="3" fill="url(#steel)"/>
+    <rect x="16" y="44" width="68" height="16" rx="3" fill="url(#steel)"/>
+    <rect x="37.102" y="64.5" width="52.797" height="16" rx="3" fill="url(#steel)" transform="rotate(42.797 63.5 72.5)"/>
+  </g>
+</svg>

@@ -67,11 +67,15 @@ together with the change that made them stale:
 | File | Regenerate with |
 |---|---|
 | `mcp/rules.generated.json` | `node mcp/generate.mjs` |
-| numbers in the READMEs and in `ESTADO.md` | `node tooling/numbers.mjs` |
-| `docs/assets/rebar-scoreboard.svg` (the scoreboard image in the READMEs) | `node tooling/scoreboard.mjs` |
+| numbers in the READMEs and in `docs/` | `node tooling/numbers.mjs` |
+| `docs/assets/rebar-caught*.svg` (the catch the READMEs open with) and `docs/assets/rebar-scoreboard.svg` | `node tooling/scoreboard.mjs` |
 | the table in `tooling/corpus/README.md` | `node tooling/corpus/run.mjs --table` |
 
 The gate names the right command when one of them is out of date.
+
+The READMEs and `docs/HOW-IT-WORKS` exist in English, Portuguese and Spanish. A change to one goes
+to the three: the `links` step compares their headings, lists, tables and links, and it does not
+read the sentences.
 
 ## Versioning
 
@@ -100,6 +104,11 @@ The `commit-msg` hook only accepts `Co-authored-by` trailers from the humans lis
 [`.rebar-coauthors`](.rebar-coauthors). AI agents are not listed and are blocked. Commit
 under your own identity; if you pair with another person, ask to be added to the list
 in your pull request.
+
+## Money
+
+There is no donation address, and none will be published until the owner of the repository
+activates and verifies one.
 
 ## License
 

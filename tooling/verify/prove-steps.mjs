@@ -158,7 +158,7 @@ describe('the `blocos` step', { concurrency: 7 }, () => {
 
 // ──────────────────────────────────────── the `mcp` step — freshness gate
 //
-// Objective nº 5 of ESTADO.md: "manter o MCP vivo — regra mudou, MCP se
+// Objective nº 5 of docs/ESTADO.md: "manter o MCP vivo — regra mudou, MCP se
 // regenera, e o portão reprova se estiver velho" [keep the MCP alive — a rule
 // changed, the MCP regenerates itself, and the gate fails if it is stale]. The
 // defect it kills is the one the owner lived through at prior-app and at another-app:
@@ -738,17 +738,122 @@ describe('the `numeros` step', { concurrency: 8 }, () => {
     // source — otherwise the badge is a second source that ages, and this one
     // already did: it said 23 while the MCP served 26. So it is derived by the
     // SHAPE of the shields.io URL instead, which renders and still cannot age.
-    const r = await comNumeros(async ({ ler, escrever }) => {
-      const t = await ler('README.md')
+    const r = await comNumeros(async ({ escrever }) => {
       await escrever(
-        'README.md',
-        `${t}\n\n[![Rules](https://img.shields.io/badge/rules-99-blue)](#x)\n`,
+        'docs/HOW-IT-WORKS.md',
+        '# page\n\n[![Rules](https://img.shields.io/badge/rules-99-blue)](#x)\n',
       )
     })
     assert.notEqual(r.codigo, 0, 'a badge showing 99 rules passed clean')
     assert.match(r.saida, /rules\.all/)
     assert.match(r.saida, /99/)
   })
+})
+
+// ──────────────────────────────── the `links` step — nothing points at nothing
+//
+// A README leads somewhere by a link, by a picture and by a heading, and each of them was
+// out of sight here once: `![…]()` and HTML were skipped, a badge gave its picture and not
+// the link around it, and an anchor was cut off before the file was looked for.
+
+test('the `links` step · FAILS on a link, a picture and an anchor that lead nowhere', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'rebar-links-'))
+  try {
+    const escrever = async (rel, texto) => {
+      await mkdir(dirname(join(tmp, rel)), { recursive: true })
+      await writeFile(join(tmp, rel), texto, 'utf8')
+    }
+    const rodar = () => {
+      assert.equal(spawnSync('git', ['-C', tmp, 'add', '-A'], { windowsHide: true }).status, 0)
+      const r = spawnSync(process.execPath, [join(RAIZ, 'tooling/links/check-links.mjs')], {
+        cwd: tmp,
+        encoding: 'utf8',
+        windowsHide: true,
+      })
+      return { codigo: r.status, saida: `${r.stdout ?? ''}${r.stderr ?? ''}` }
+    }
+    const leitor = (pagina) =>
+      [
+        '# Início e fim',
+        '[there](docs/page.md) · [a rule](docs/page.md#hidden-unicode) · [up](#início-e-fim)',
+        '![picture](docs/a.svg)',
+        '[![badge](https://img.shields.io/x-1-y)](docs/page.md)',
+        '<source media="(max-width: 700px)" srcset="docs/a.svg, docs/b.svg 2x">',
+        '<img src="docs/b.svg" alt="">',
+        '`[code](nowhere.md)` · [mail](mailto:a@b.invalid) · [site](https://b.invalid/x#y)',
+        '```md',
+        '[fence](nowhere.md)',
+        '```',
+        '[again](docs/page.md#hidden-unicode-1)',
+      ]
+        .join('\n')
+        .replaceAll('docs/page.md', pagina)
+    assert.equal(spawnSync('git', ['init', '-q', tmp], { windowsHide: true }).status, 0)
+    await escrever('docs/a.svg', '<svg/>')
+    await escrever('docs/b.svg', '<svg/>')
+    await escrever('docs/page.md', '## `hidden-unicode`\n\n## hidden-unicode\n')
+    await escrever('README.md', leitor('docs/page.md'))
+    const boa = rodar()
+    assert.equal(boa.codigo, 0, boa.saida)
+
+    // Each defect alone, by moving one thing the page points at.
+    const achados = async () => {
+      const r = rodar()
+      assert.equal(r.codigo, 1, `it passed clean:\n${r.saida}`)
+      return [...r.saida.matchAll(/README\.md:(\d+) {2}(.+)/g)].map((m) => `${m[1]} ${m[2]}`)
+    }
+    await escrever('docs/page.md', '## `hidden-unicode`\n')
+    assert.deepEqual(await achados(), [
+      '11 no heading has this anchor: docs/page.md#hidden-unicode-1',
+    ])
+    await escrever('docs/page.md', '## `hidden-unicode`\n\n## hidden-unicode\n')
+    await rm(join(tmp, 'docs/a.svg'))
+    assert.deepEqual(await achados(), [
+      '3 target does not exist: docs/a.svg',
+      '5 target does not exist: docs/a.svg',
+    ])
+    await escrever('docs/a.svg', '<svg/>')
+    await rm(join(tmp, 'docs/b.svg'))
+    assert.deepEqual(await achados(), [
+      '5 target does not exist: docs/b.svg',
+      '6 target does not exist: docs/b.svg',
+    ])
+    await escrever('docs/b.svg', '<svg/>')
+    await escrever('README.md', leitor('docs/moved.md'))
+    assert.deepEqual(
+      (await achados()).map((l) => l.replace(' target does not exist: docs/moved.md', '')),
+      ['2', '2#hidden-unicode', '4', '11#hidden-unicode-1'],
+    )
+
+    // A translation is held to the parts of its original, and to nothing of its words.
+    await escrever('README.md', leitor('docs/page.md'))
+    const corpo = (...itens) =>
+      ['# A', 'x [y](docs/b.svg) · [z](docs/a.svg)', ...itens, ''].join('\n')
+    await escrever('GUIDE.md', corpo('## B', '- one', '- two', '| a | b |'))
+    await escrever(
+      'GUIDE.es.md',
+      corpo('## C', '- uno', '- dos', '| c | d |').replace(/(\[y.*\)) · (\[z.*\))/, '$2 y $1'),
+    )
+    const igual = rodar()
+    assert.equal(igual.codigo, 0, igual.saida)
+    for (const [itens, esperado] of [
+      [
+        ['## C', '- uno', '| c | d |'],
+        /GUIDE\.es\.md:3 .*GUIDE\.md:3: only in GUIDE\.md, list item/,
+      ],
+      [['## C', '- uno', '- dos', '- tres', '| c | d |'], /only here, list item/],
+      [['## C', '- uno', '- [dos](README.md)', '| c | d |'], /only here, link to README\.md/],
+      [['- uno', '- dos', '| c | d |'], /only here, list item, list item, table row/],
+      [['## C', '- uno', '- dos', '| c | d |', '## D'], /only here, heading of level 2/],
+    ]) {
+      await escrever('GUIDE.es.md', corpo(...itens))
+      const r = rodar()
+      assert.equal(r.codigo, 1, `an uneven translation passed clean: ${itens}`)
+      assert.match(r.saida, esperado)
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
 })
 
 // ──────────────────────────── the `scoreboard` step — the pictures are of a run

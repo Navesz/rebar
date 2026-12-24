@@ -12,6 +12,10 @@
 > `node tooling/numbers.mjs` and is checked by the `numeros` step of `verificar`. What
 > is not derivable kept the date beside it, saying it is historical.
 
+> **24/12/2026 revision:** this file moved from the root of the repository to `docs/`. The READMEs
+> answer one question and say the limits; what was in them about the gate, the proofs and the
+> origin of the project is in [HOW-IT-WORKS.md](HOW-IT-WORKS.md). No measurement here was redone.
+
 > **06/09/2026 revision:** rebar's paths and usage commands were updated
 > to the names of the `nomes-em-ingles` branch. The measurements keep their original dates;
 > commands of other repositories and of the generated projects keep their own names.

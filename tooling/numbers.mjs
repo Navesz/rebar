@@ -653,16 +653,16 @@ function abreParagrafo(linhas, i) {
  * fact, which keeps the two properties that matter: it renders on GitHub, and it
  * cannot age without the gate saying so.
  *
- * The label is part of the key because the three READMEs are in three languages
+ * The label is part of the key because the page is written in three languages
  * and the badge label is translated. The number is not.
  */
 const BADGES = [
-  { doc: 'README.md', rotulo: 'rules', fato: 'rules.all' },
-  { doc: 'README.md', rotulo: 'gate', fato: 'verify.passos' },
-  { doc: 'README.pt-BR.md', rotulo: 'regras', fato: 'rules.all' },
-  { doc: 'README.pt-BR.md', rotulo: 'port%C3%A3o', fato: 'verify.passos' },
-  { doc: 'README.es.md', rotulo: 'reglas', fato: 'rules.all' },
-  { doc: 'README.es.md', rotulo: 'compuerta', fato: 'verify.passos' },
+  { doc: 'docs/HOW-IT-WORKS.md', rotulo: 'rules', fato: 'rules.all' },
+  { doc: 'docs/HOW-IT-WORKS.md', rotulo: 'gate', fato: 'verify.passos' },
+  { doc: 'docs/HOW-IT-WORKS.pt-BR.md', rotulo: 'regras', fato: 'rules.all' },
+  { doc: 'docs/HOW-IT-WORKS.pt-BR.md', rotulo: 'port%C3%A3o', fato: 'verify.passos' },
+  { doc: 'docs/HOW-IT-WORKS.es.md', rotulo: 'reglas', fato: 'rules.all' },
+  { doc: 'docs/HOW-IT-WORKS.es.md', rotulo: 'compuerta', fato: 'verify.passos' },
 ]
 
 const reDoBadge = (rotulo) => new RegExp(`(img\\.shields\\.io/badge/${rotulo}-)(\\d+)`, 'g')

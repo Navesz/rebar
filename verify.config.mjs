@@ -1066,7 +1066,7 @@ export default [
   {
     // ── THE MCP FRESHNESS GATE ────────────────────────────────────────────
     //
-    // Goal nº 5 of ESTADO.md, and the concrete defect the owner lived:
+    // Goal nº 5 of docs/ESTADO.md, and the concrete defect the owner lived:
     // "No app anterior e em outro app eu elaborei um MCP com todas as regras de
     // projeto (…) o MCP não era reescrito quando as regras de projeto foram
     // modificadas" [In prior-app and in another-app I built an MCP with all the
@@ -1242,7 +1242,7 @@ export default [
     nome: 'links',
     comando: node('tooling/links/check-links.mjs'),
     exige: ['tooling/links/check-links.mjs'],
-    dica: 'Broken link in the documentation: the AI follows the reference, does not find it, and rewrites from scratch.',
+    dica: 'A link, a picture or an anchor of the documentation leads nowhere, or one language of a document has a part the others lack. Whoever follows it, a person or an AI, does not find it.',
     extrair: /^\s*(erro|error|✗|✘)/i,
     tempoLimite: 1 * MINUTO,
   },

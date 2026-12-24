@@ -628,6 +628,16 @@ describe('SARIF', () => {
     )
   })
 
+  test('the help of a rule is a heading that exists', () => {
+    for (const programa of [CHECK, SEGURANCA])
+      for (const { id, helpUri } of documento(programa, dir).runs[0].tool.driver.rules) {
+        const [, arquivo, ancora] = /\/blob\/main\/([^#]+)#([a-z-]+)$/.exec(helpUri) ?? []
+        assert.ok(arquivo, `${id}: ${helpUri}`)
+        const titulo = new RegExp(`^## ${ancora.replaceAll('-', ' ')}$`, 'im')
+        assert.match(readFileSync(join(RAIZ, arquivo), 'utf8').replace(/\r/g, ''), titulo)
+      }
+  })
+
   test('a name that is not text is still a URI', () => {
     assert.equal(uriDe('a/b c/#d?.ts'), 'a/b%20c/%23d%3F.ts')
     assert.equal(uriDe(`x${String.fromCharCode(0xd800)}`), 'x%EF%BF%BD')
@@ -831,6 +841,20 @@ describe('the picture of the catch', () => {
     ])
       assert.throws(() => lerRelatorio(linhas.with(i, outra).join('\n')), /shape|has no/)
     assert.throws(() => dobrar([{ text: 'a'.repeat(9), hidden: false }], 8), /wider/)
+  })
+
+  test('each README shows the two drawings of its language, and its alt is their title', () => {
+    for (const [idioma, t] of Object.entries(IDIOMAS)) {
+      const sufixo = idioma === 'en' ? '' : `.${idioma}`
+      const texto = readFileSync(join(RAIZ, `README${sufixo}.md`), 'utf8')
+      const [, estreita, larga, alt] =
+        /<source media="\(max-width: 700px\)" srcset="([^"]+)">\s+<img src="([^"]+)" alt="([^"]+)">/.exec(
+          texto,
+        ) ?? []
+      assert.equal(estreita, `docs/assets/rebar-caught-narrow${sufixo}.svg`)
+      assert.equal(larga, `docs/assets/rebar-caught${sufixo}.svg`)
+      assert.equal(alt, t.titulo)
+    }
   })
 
   test('nothing invisible is in it, and nothing leaves its edge', () => {
