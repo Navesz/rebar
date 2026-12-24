@@ -183,17 +183,35 @@ CLI, TOML for Codex, YAML for frontmatter.
 
 | Vendor | Files | Fails | Warns (`⚠`, passes) |
 |---|---|---|---|
-| Claude Code | `.claude/settings.json` and `.claude/settings.local.json`, merged with the local file winning | a helper command that produces credentials, refreshes cloud auth or builds telemetry headers; environment that moves the API endpoint, adds custom headers or a proxy, trusts an extra certificate authority, prefixes every shell command, or moves the config, temp or home directory; a default permission mode that skips prompts; the setting that silences the warning before that mode; an allow rule that grants a whole shell or package runner, or a wildcard that reaches an interpreter's own options or replaces the script it runs (a wildcard after a fixed tracked script stays narrow, and so do these fixed shapes, in Claude Code and Gemini CLI rules: `deno fmt`, `check`, `doc` and `info`; `deno task` with a task name; `pwsh -File` or `powershell -File` with a script, after only `-NoProfile`, `-NoLogo`, `-NonInteractive`, `-Sta`, `-Mta` or a value switch such as `-ExecutionPolicy` (`-NoExit` runs what stdin holds after the script, and Windows PowerShell 5.1 reads an unknown `-SettingsFile` as the start of `-Command`, so both stay broad); `node --run`; and a version or help option first for npm, npx, pnpm, uvx, curl, node, python and bash) | approving every project MCP server; enabling listed servers; plugins and extra marketplaces; the mode that accepts edits without asking; the sandbox turned off, or commands let out of it; hooks; status line and file suggestion commands; a tracked local settings file; a local settings file in a folder spelled with another case, which overrides nothing where the file system tells case apart |
+| Claude Code | `.claude/settings.json` and `.claude/settings.local.json`, merged with the local file winning | a helper command that produces credentials, refreshes cloud auth or builds telemetry headers; environment that moves the API endpoint, adds custom headers or a proxy, trusts an extra certificate authority, prefixes every shell command, or moves the config, temp or home directory; a default permission mode that skips prompts; the setting that silences the warning before that mode; an allow rule that grants a whole shell or package runner, or a wildcard that reaches an interpreter's own options or replaces the script it runs (a wildcard after a fixed tracked script stays narrow, and so do these fixed shapes, in Claude Code and Gemini CLI rules: `deno fmt`, `check`, `doc` and `info`; `deno task` with a task name; `pwsh -File` or `powershell -File` with a script, after only `-NoProfile`, `-NoLogo`, `-NonInteractive`, `-Sta`, `-Mta` or a value switch such as `-ExecutionPolicy` (`-NoExit` runs what stdin holds after the script, and Windows PowerShell 5.1 reads an unknown `-SettingsFile` as the start of `-Command`, so both stay broad); `node --run`; and a version or help option first for npm, npx, pnpm, uvx, curl, node, python and bash) | approving every project MCP server; enabling listed servers; plugins and extra marketplaces; the mode that accepts edits without asking; the sandbox turned off, or commands let out of it; hooks, and status line and file suggestion commands, unless what they run fails (below); a tracked local settings file; a local settings file in a folder spelled with another case, which overrides nothing where the file system tells case apart |
 | Claude Code agents, skills and commands | `.claude/agents/`, `.claude/skills/`, `.claude/commands/` | a frontmatter permission mode that skips prompts; a whole-shell tool grant | a narrow tool grant; frontmatter hooks or MCP servers; a skill that runs an inline command together with a shell grant; frontmatter that does not parse |
 | Claude Code preview | `.claude/launch.json` | — | every launch, listed by fingerprint |
 | VS Code | `.vscode/settings.json`, `.vscode/tasks.json`, `*.code-workspace` (its `settings.mcp.servers` judged as an MCP server map) | automatic approval of every tool; a chat permission default that approves everything; a terminal approval entry that matches every command, an interpreter, or an interpreter with its inline-code switch (a regex is also tried on short probe lines); ignoring the default terminal rules; a URL approval entry that matches every address; a task that runs when the folder opens; allowing automatic tasks; workspace trust turned off; a tool-path setting that points at a tracked file | narrower terminal and URL approval entries |
-| Dev Containers | `.devcontainer/devcontainer.json`, `.devcontainer/<folder>/devcontainer.json` one folder deep, `.devcontainer.json` | the VS Code settings it writes into the container (`customizations.vscode.settings`), judged as in `.vscode/settings.json` | lifecycle commands (initialize, on-create, update-content, post-create, post-start, post-attach), listed by fingerprint |
+| Dev Containers | `.devcontainer/devcontainer.json`, `.devcontainer/<folder>/devcontainer.json` one folder deep, `.devcontainer.json` | the VS Code settings it writes into the container (`customizations.vscode.settings`), judged as in `.vscode/settings.json` | lifecycle commands (initialize, on-create, update-content, post-create, post-start, post-attach), listed by fingerprint, unless what they run fails (below) |
 | Cursor | `.cursor/hooks.json`, `.cursor/cli.json` | an allow rule that grants a whole shell | hooks |
 | OpenAI Codex | `.codex/config.toml`, `.codex/hooks.json`, `.env` | an approval policy that never asks and the sandbox mode with full access, at the top level or in any profile; the built-in no-sandbox permission profile as the default; a Codex home in `.env` that is relative to the repository | a Codex home that is absolute; the HTTP headers helper; hooks |
 | Gemini CLI | `.gemini/settings.json`, `.gemini/.env` | a trusted MCP server; an allowed tool that grants a whole shell | hooks |
 | GitHub Copilot, Windsurf | `.github/hooks/*.json`, `.windsurf/hooks.json` | — | hooks |
 | Any of them | settings environment, MCP server environment, `.env` | a variable that preloads or audits a library in every process, loads a shell startup file, injects interpreter options, replaces git's SSH or diff program, or runs a prompt command; Node options that preload a module, register a loader or open the inspector | library and module search paths, a Python startup file, an env-file reference, telemetry exporter endpoints and headers |
 | Any file | all of the above | a duplicate key at any level, frontmatter included; a file that does not parse; a `.env` stored as an LFS pointer, or rewritten on checkout by a filter other than LFS, a working-tree encoding or archive substitution | — |
+
+**A command that runs by itself is judged by what it runs.** A hook, a status line, a dev
+container step, an MCP header command, a task that starts with the folder and a skill command next
+to a shell grant are a warning when they only start something of the repository's, and fail when
+the command:
+
+- **downloads a program and runs it**: the output of a download reaches a place that runs text,
+  through a pipe, a substitution, a variable, a file or a cloned folder, in a POSIX shell, cmd,
+  PowerShell, or the inline code of Python and Node;
+- **runs text it decodes** (base64, hex, a compressed file, an encoded PowerShell command), so
+  nobody can read in the diff what runs;
+- **runs a git or tarball package with no commit pin**, the question `unpinned-remote-exec` asks of
+  workflows and scripts.
+
+The command is split the way a shell splits it, and what decides is where the bytes go: a download
+that ends in `jq`, in a file nothing runs or in a printed variable is not a finding, and neither is
+the same line inside `echo` or a commit message. A shell or PowerShell script the command starts is
+read too, one level deep, when the repository tracks it; the finding names the script and the line.
 
 A `.env` is read with the grammar of the dotenv loader Gemini CLI uses: `NAME=value` and
 `NAME: value`, and values in double quotes, single quotes or backticks, over more than one line.
@@ -211,8 +229,9 @@ that VS Code's MCP approval dialog did not show let a server preload code (Envad
 CVE-2026-41613).
 
 **Allowlist key:** `{arquivo, ponteiro, sha256}`, where `sha256` is taken over the JSON of the node
-at that pointer with its keys sorted. Never exemptable: a duplicate key, a file that does not
-parse.
+at that pointer with its keys sorted. For a finding inside a script the hash covers the command, the
+script's path and its blob id, so an edit of the script reopens it; `--sugerir-allowlist` prints the
+line. Never exemptable: a duplicate key, a file that does not parse.
 
 ### mcp-server-launch
 
@@ -895,7 +914,8 @@ Saying where the limit is is worth more than pretending to check.
 | The pinned rulers spawning `git` by name with the audited repository as `cwd` (a `git.exe` committed to the project, on Windows) | the rulers' own readers, `tooling/security/injection/reader.mjs`, `tooling/security/index.mjs` and `tooling/rebar-check/index.mjs`, resolve git by name; the MCP template resolves its own git by absolute path | a later fix in those readers |
 | A registry package by tag or version range, a container image by tag, a Deno module | `unpinned-remote-exec` judges git and tarball specs; a version the registry refuses to republish is a different question | a lockfile, digest pinning |
 | `uses:` action tags, in rebar's generated workflow too (`actions/checkout@v7`) | the rule reads `run:` commands, not action references; the actions are GitHub's own | Dependabot keeps them current; pinning by commit is a later decision |
-| Git hooks and the commands agent settings run (`.claude/settings.json` hooks, tasks that run on folder open, dev container lifecycle commands) | `unpinned-remote-exec` reads workflows, MCP configs, package scripts and agent instruction files; those settings are `agent-config-exec`'s, which accepts reviewed ones by fingerprint | `agent-config-exec`, review |
+| Git hooks with an unpinned package | `unpinned-remote-exec` reads workflows, MCP configs, package scripts and agent instruction files; the commands agent settings run are `agent-config-exec`'s, which asks the same question of them | review |
+| A hook that brings code from outside in a way the command does not show: a package manager that installs a named package, an archive unpacked into the current folder, a Python or JavaScript file the hook starts, a script that another script starts, a package script it calls by name | the command reader of `agent-config-exec` follows bytes through one command line and one shell script; it runs nothing and reads no other language's files | review; every hook is still named in the output |
 | `npm install <git spec>`, `pnpm add`, `pip install git+…` inside a workflow | an install is not a runner row; the package then runs through the lockfile or a script | lockfile review |
 | A project generated from a rebar commit rebar's history does not know (an unmerged branch, a local mirror) | `mcp-integrity` knows only the template versions reachable in the running rebar's history, so that server fails as unknown | generate from a pushed rebar commit, or launch the server under another name |
 | That a pinned commit belongs to the repository it names | see impostor commits below; the pin stops the branch from moving, it does not prove provenance | pin verification, a later phase |

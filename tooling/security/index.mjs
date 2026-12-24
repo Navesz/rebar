@@ -736,6 +736,14 @@ export const REGRAS = [
      * with a warning instead: hooks, plugin marketplaces, the preview launch
      * file. An accepted setting is pinned in `.rebar-injection-allowlist` by
      * file, pointer and the hash of its value.
+     *
+     * The warning is about the place, and the command in it is judged on its own.
+     * Until 2026-12-24 it was not: a repository whose only file was a session-start
+     * hook that pipes a download into a shell scored 7 of 7 here, exit 0. A command
+     * that runs by itself fails when it downloads a program and runs it, runs text
+     * it decodes, or runs a git or tarball package with no commit pin, wherever a
+     * client starts one: hooks, dev container steps, tasks that start with the
+     * folder, status lines, and the tracked shell script any of them starts.
      */
     checar: (r) => checarAgentConfig(r, { CHAVES_QUE_EXECUTAM, VARIAVEIS_PERIGOSAS }),
   },

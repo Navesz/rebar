@@ -922,6 +922,7 @@ const RUNTIME_DO_REBAR_SECURITY = [
   'tooling/security/injection/emoji-17.mjs',
   'tooling/security/injection/control.mjs',
   'tooling/security/injection/agent-config.mjs',
+  'tooling/security/injection/comando-remoto.mjs',
   'tooling/security/injection/mcp-launch.mjs',
   'tooling/security/injection/opcoes-npm.mjs',
   'tooling/security/injection/bypass.mjs',
@@ -957,6 +958,7 @@ const PROVAS_DE_INJECAO = [
   'tooling/security/injection/prove-markdown-oculto.mjs',
   'tooling/security/injection/prove-proveniencia.mjs',
   'tooling/security/injection/prove-escritas.mjs',
+  'tooling/security/injection/prove-comando-remoto.mjs',
   'tooling/security/injection/prove-exec-indireto.mjs',
   'tooling/security/injection/prove-mcp-integrity.mjs',
   'tooling/security/injection/prove-unpinned-exec.mjs',
@@ -1569,7 +1571,9 @@ export default [
     // took 105.0 s on 2026-09-13 on this machine while four other worktrees ran
     // their own gates on it (35% of the limit). ai-workflow-untrusted-input
     // brought prove-workflow.mjs, 15 in all; mcp-integrity and unpinned-remote-exec
-    // brought prove-mcp-integrity.mjs and prove-unpinned-exec.mjs, 17 in all.
+    // brought prove-mcp-integrity.mjs and prove-unpinned-exec.mjs, 17 in all; the
+    // command reader of agent-config-exec brought prove-comando-remoto.mjs, which
+    // starts no process.
     nome: 'security-injection',
     comando: node('--test', `--test-concurrency=${PROVAS_DE_INJECAO.length}`, ...PROVAS_DE_INJECAO),
     // `exige` lists what the step loads: every proof file, the checker they
