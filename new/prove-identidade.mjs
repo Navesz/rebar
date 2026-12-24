@@ -182,12 +182,12 @@ function checkoutDoRebar() {
 }
 
 /** `_npx/<hash>/node_modules/rebar` with the given lock files. */
-function instalacaoNpx(resolved, { lock = true, oculto = true } = {}) {
+function instalacaoNpx(resolved, { lock = true, oculto = true, gitHead } = {}) {
   const base = pastaTemporaria()
   const npx = join(base, '_npx', 'fbcce5f66646c6b6')
   const raiz = join(npx, 'node_modules', 'rebar')
   mkdirSync(raiz, { recursive: true })
-  writeFileSync(join(raiz, 'package.json'), '{"name":"rebar"}\n', 'utf8')
+  writeFileSync(join(raiz, 'package.json'), JSON.stringify({ name: 'rebar', gitHead }), 'utf8')
   const conteudo = JSON.stringify({
     name: 'fbcce5f66646c6b6',
     lockfileVersion: 3,
@@ -290,6 +290,42 @@ test('commitDoRebar · a lock that resolves to another repository pins nothing',
     const c = commitDoRebar(i.raiz)
     assert.equal(c.sha, null)
     assert.match(c.motivo, /not a Navesz\/rebar commit/)
+  } finally {
+    i.fim()
+  }
+})
+
+test('commitDoRebar · the npm package pins the commit it was stamped with', () => {
+  for (const resolvido of [
+    'https://registry.npmjs.org/rebar-check/-/rebar-check-0.2.1.tgz',
+    'file:../rebar-check-0.2.1.tgz',
+  ]) {
+    const i = instalacaoNpx(resolvido, { gitHead: COMMIT })
+    try {
+      assert.deepEqual(commitDoRebar(i.raiz), { sha: COMMIT, fonte: 'package.json → gitHead' })
+    } finally {
+      i.fim()
+    }
+  }
+})
+
+test('commitDoRebar · an unstamped package, or a stamp that is no commit, pins nothing', () => {
+  for (const gitHead of [undefined, 'main', COMMIT.slice(1)]) {
+    const i = instalacaoNpx('https://registry.npmjs.org/rebar-check/-/x.tgz', { gitHead })
+    try {
+      assert.equal(commitDoRebar(i.raiz).sha, null)
+    } finally {
+      i.fim()
+    }
+  }
+})
+
+test('commitDoRebar · a stamp does not speak for a package that came from another repository', () => {
+  const i = instalacaoNpx(`https://codeload.github.com/Outro/rebar/tar.gz/${'b'.repeat(40)}`, {
+    gitHead: COMMIT,
+  })
+  try {
+    assert.equal(commitDoRebar(i.raiz).sha, null)
   } finally {
     i.fim()
   }

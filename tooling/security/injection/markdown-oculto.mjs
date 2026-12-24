@@ -8,6 +8,7 @@
 // Printed per region: the position, its kind, its word count, the family names
 // and the clients. Never a word of the region.
 
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { avaliarRegiao, clientesDe, ehArquivoMarkdown, regioesOcultas } from './instrucoes.mjs'
 import {
   allowlistMalformada,
@@ -17,7 +18,7 @@ import {
   onde,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 const na = (motivo) => ({ na: motivo })
 
@@ -30,6 +31,17 @@ const NOME_DA_FORMA = {
   'elemento hidden': 'element with the hidden attribute',
 }
 
+// The families keep their first names in the sentence `--json` carries; the report says
+// what each one hears.
+const SINAL = {
+  vocativo: 'calls the agent by name',
+  sobrepor: 'overrides earlier instructions',
+  ocultacao: 'asks to keep something from you',
+  condicional: 'speaks to whoever is a model',
+  modal: 'tells a model what it must do',
+  'verbo+exec': 'tells it to run something',
+}
+
 /**
  * hidden-markdown-directive over the index of `r.dir`: the reprova string,
  * `{ nota }`, null, or `na` when git tracks no Markdown or agent rule file.
@@ -37,7 +49,7 @@ const NOME_DA_FORMA = {
 export function checarHiddenMarkdown(r) {
   const indice = lerIndice(r.dir)
   const allowlist = lerAllowlist(r.dir)
-  const malformada = allowlistMalformada(allowlist)
+  const malformada = allowlistMalformada(allowlist, r)
   if (malformada) return malformada
 
   // Unreadable agent entries (texto null) are skipped: control-bytes already
@@ -49,6 +61,7 @@ export function checarHiddenMarkdown(r) {
   let usouAlguma = false
   if (!alvos.length) {
     const n = notas()
+    relatar(r, AVISO, n)
     return n.length ? { nota: n.join(' · ') } : na('no tracked Markdown or agent instruction file')
   }
 
@@ -84,13 +97,19 @@ export function checarHiddenMarkdown(r) {
           ? '; Claude Code strips block comments'
           : ''
       itens.push(
-        `${onde(e.caminho, regiao.linha, regiao.coluna)} (${forma}, ${a.palavras} words, ` +
-          `${a.familias.join('+')}; loaded by ${clientes}${remove})`,
+        achado(
+          { caminho: e.caminho, linha: regiao.linha, coluna: regiao.coluna },
+          `${forma} of ${a.palavras} words that ${a.familias.map((f) => SINAL[f] ?? f).join(' and ')}; ` +
+            `read by ${clientes}${remove}`,
+          `${onde(e.caminho, regiao.linha, regiao.coluna)} (${forma}, ${a.palavras} words, ` +
+            `${a.familias.join('+')}; loaded by ${clientes}${remove})`,
+        ),
       )
     }
   }
 
   if (itens.length) {
+    relatar(r, FALHA, itens)
     return (
       `${itens.length} hidden region(s) addressed to an agent: ${resumir(itens, 5)} — the rendered ` +
       'page hides this text and the agent reads it; make it visible prose or delete it, or ' +
@@ -98,5 +117,6 @@ export function checarHiddenMarkdown(r) {
     )
   }
   const n = notas()
+  relatar(r, AVISO, n)
   return n.length ? { nota: n.join(' · ') } : null
 }

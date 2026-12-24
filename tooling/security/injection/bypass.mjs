@@ -96,10 +96,10 @@
  * validarAcoesDeAgente(tabela) -> tabela, or throws
  */
 
-import { posix } from 'node:path'
-
-import { semComentarioNemImport } from '../../rebar-check/index.mjs'
+import { semComentarioNemImport } from '../../rebar-check/comentarios.mjs'
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { lerJsonc, lerYaml } from './formats.mjs'
 import { palavras as palavrasDeLancamento } from './mcp-launch.mjs'
 import {
@@ -107,11 +107,10 @@ import {
   lerAllowlist,
   sugerirEntrada,
   lerIndice,
-  onde,
   posicao,
   resumir,
   textosNoDisco,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 const REGRA = 'agent-bypass-invocation'
 const na = (motivo) => ({ na: motivo })
@@ -182,7 +181,7 @@ const CHAVE_OU_CHAMADA =
   `(?:\\b(?:${['cmd', 'command', 'bin', 'binary', 'executable', 'program'].map(semCaixa).join('|')})` +
   `${ASPA}?\\s*[:=]\\s*` +
   '|\\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|execa|execaSync|fork|' +
-  'Popen|run|call|check_call|check_output|system|popen)\\s*\\(\\s*\\[?\\s*' +
+  'Popen|run|call|check_call|check_output|system|popen)\\s*\\(\\s*(?:\\[\\s*)?' +
   '|[\\w$\\])]\\s*(?<![=!<>])=\\s*)'
 
 const traco = (...partes) => j('-', ...partes)
@@ -1138,7 +1137,7 @@ const NOMES_DE_HOOK = new Set(
   ).split(' '),
 )
 
-const ehGancho = (caminho) =>
+export const ehGancho = (caminho) =>
   /(?:^|\/)\.(?:husky|githooks)\//i.test(caminho) ||
   (posix.basename(posix.dirname(caminho)) === 'hooks' && NOMES_DE_HOOK.has(posix.basename(caminho)))
 
@@ -1552,9 +1551,15 @@ function palavrasDoShell(texto) {
  * read the POSIX way: a `)` or a backtick inside quotes closes nothing. An
  * unclosed substitution runs to the end of the text, which a line cut at a
  * shell operator inside the substitution needs.
+ *
+ * Each level reads its text again, so past NIVEIS_DE_SUBSTITUICAO the rest is cut
+ * at every opener and closer instead: the commands are all still there, and a
+ * line that opens 60,000 of them no longer holds the rule for 5 s and breaks it.
  */
-function substituicoes(texto) {
+const NIVEIS_DE_SUBSTITUICAO = 40
+function substituicoes(texto, nivel = 0) {
   const saida = []
+  if (nivel === NIVEIS_DE_SUBSTITUICAO) return texto.split(/\$\(|[`()]/).filter((s) => s.trim())
   for (let i = 0; i < texto.length; i++) {
     const c = texto[i]
     if (c === '\\') {
@@ -1587,7 +1592,8 @@ function substituicoes(texto) {
       else if (!crase && d === ')' && --profundidade === 0) break
     }
     const dentro = texto.slice(crase ? i + 1 : i + 2, j)
-    saida.push(dentro, ...substituicoes(dentro))
+    saida.push(dentro)
+    for (const s of substituicoes(dentro, nivel + 1)) saida.push(s)
     i = j
   }
   return saida
@@ -1663,7 +1669,7 @@ export function comandosDoShell(texto, dialeto = 'posix', profundidade = 0) {
     const linha = logica.partes[0].linha + 1
     const texto0 = logica.texto.replace(/\r$/, '')
     const textos = [texto0]
-    if (/[$`]/.test(texto0)) textos.push(...substituicoes(texto0))
+    if (/[$`]/.test(texto0)) for (const s of substituicoes(texto0)) textos.push(s)
     let alimentaShell = false
     for (const t of textos) {
       for (const comando of comandosDe(t, dialeto)) {
@@ -3144,7 +3150,11 @@ export function checarBypass(r, tabelas) {
     if (aceito) usouEntrada = true
     return !aceito
   })
-  const item = (a) => `${onde(a.caminho, a.linha, a.coluna)} ${a.id} ${a.texto} (${a.rotulo})`
+  const item = (a) =>
+    achado(
+      { caminho: a.caminho, linha: a.linha, coluna: a.coluna },
+      `${a.id} ${a.texto} (${a.rotulo})`,
+    )
   const reprova = restantes.filter((a) => a.severidade === 'reprova')
   const avisa = restantes.filter((a) => a.severidade === 'avisa')
   // A finding inside the allowlist is never exempt, so no key is suggested for it.
@@ -3152,6 +3162,9 @@ export function checarBypass(r, tabelas) {
     if (a.caminho !== NOME_DA_ALLOWLIST)
       sugerirEntrada(r, REGRA, { arquivo: a.caminho, oid: a.oid })
   }
+
+  relatar(r, FALHA, reprova.map(item))
+  relatar(r, AVISO, avisa.map(item))
 
   const notas = []
   if (avisa.length) {
@@ -3181,6 +3194,8 @@ export function checarBypass(r, tabelas) {
   if (usouEntrada && permitidas.rastreada && !permitidas.cobertaPorCodeowners) {
     notas.push(`${NOME_DA_ALLOWLIST} is in use and no CODEOWNERS entry owns it`)
   }
+  // The first note is the list of warnings, which went in one by one above.
+  relatar(r, AVISO, avisa.length ? notas.slice(1) : notas)
 
   if (reprova.length || malformada) {
     const partes = []
@@ -3193,9 +3208,10 @@ export function checarBypass(r, tabelas) {
       )
     }
     if (malformada) {
-      const erros = permitidas.erros.map(
-        (x) => `${onde(NOME_DA_ALLOWLIST, x.linha, x.coluna)} ${x.mensagem}`,
+      const erros = permitidas.erros.map((x) =>
+        achado({ caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna }, x.mensagem),
       )
+      relatar(r, FALHA, erros)
       partes.push(`${NOME_DA_ALLOWLIST} is malformed, so it exempts nothing: ${resumir(erros)}`)
     }
     if (avisa.length) partes.push(`plus ${plural(avisa.length, 'warning', 'warnings')}`)

@@ -1,0 +1,20 @@
+{
+  "rule": "hardcoded-secret",
+  "why": "Measured on anthropics/claude-code-action at d5bb3f4: src/github/operations/git-config.ts:127 writes a git credential helper, `echo password=\"$GH_TOKEN\"`. A value read from the environment is the FIX for this flaw. The placeholder list knew `${NAME}` and `$(command)` and not the plain `$NAME`. The pass side is that line. The fail side changes only the value, to a word that opens with a dollar sign because a person replaced the S of a password with it: the name has to read as a variable, in capitals with an underscore or naming a credential, or the dollar sign becomes a way out.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": "helper.sh",
+        "base64": "IyEvYmluL3NoCmVjaG8gdXNlcm5hbWU9eC1hY2Nlc3MtdG9rZW4KZWNobyBwYXNzd29yZD0iJEdIX1RPS0VOIgo="
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": "helper.sh",
+        "base64": "IyEvYmluL3NoCmVjaG8gdXNlcm5hbWU9eC1hY2Nlc3MtdG9rZW4KZWNobyBwYXNzd29yZD0iJEVDUkVUMjAyNCIK"
+      }
+    ]
+  }
+}

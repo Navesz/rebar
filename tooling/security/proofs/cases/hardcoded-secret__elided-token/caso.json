@@ -1,0 +1,20 @@
+{
+  "rule": "hardcoded-secret",
+  "why": "Measured on anthropics/claude-code-action at d5bb3f4: docs/security.md:289 is `anthropic_api_key: \"sk-ant-api03-...\"`, a sentence that shows what NOT to write, and the rule reported it as a credential. The list of placeholders knew an ellipsis of four dots, and people type three. The pass side is that line. The fail side keeps the three dots and puts a whole 32-character key in front of them, which is what a person does when they paste a key and add dots by hand: what decides is how much of the value is still visible, and not the presence of an ellipsis.",
+  "pass": {
+    "gerados": [
+      {
+        "caminho": "docs/security.md",
+        "base64": "TmV2ZXIgZG8gdGhpczoKCmBgYHlhbWwKYW50aHJvcGljX2FwaV9rZXk6ICJzay1hbnQtYXBpMDMtLi4uIgpgYGAK"
+      }
+    ]
+  },
+  "fail": {
+    "gerados": [
+      {
+        "caminho": "docs/security.md",
+        "base64": "TmV2ZXIgZG8gdGhpczoKCmBgYHlhbWwKYW50aHJvcGljX2FwaV9rZXk6ICI3ZjNjOWExYjVlMmQ4MDQ2YzRhN2I5ZTFmMjMwNmQ1OC4uLiIKYGBgCg=="
+      }
+    ]
+  }
+}

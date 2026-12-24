@@ -1,0 +1,39 @@
+# The two rulers over 20 public repositories, each pinned to a commit.
+#
+# It runs when something that decides a verdict changes, and fails when a verdict on any
+# of them moved. That is not always wrong: a rule that got better moves some. It is a
+# change somebody has to read, repository by repository, before it reaches strangers.
+#
+# Not a step of the gate and not a required check, because it needs the network and 20
+# repositories that are not ours. The gate holds the file it reads (`corpus` step).
+name: corpus
+
+on:
+  pull_request:
+    paths:
+      - 'tooling/rebar-check/index.mjs'
+      - 'tooling/security/**'
+      - 'tooling/secret/scan-secret.mjs'
+      - 'tooling/report/**'
+      - 'tooling/corpus/**'
+      - '.github/workflows/corpus.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corpus-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus:
+    name: corpus · 20 public repositories
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+      - run: node tooling/corpus/run.mjs --dir="$RUNNER_TEMP/corpus"

@@ -1,0 +1,4 @@
+{
+  "rule": "typecheck",
+  "why": "Measured on 2026-12-24 on `sindresorhus/ky` at 1feef4d, a TypeScript library accused of having no typecheck: its `test` script is `xo && npm run build && tsc --project tsconfig.test.json && ava`, and its CI runs it on every push. The rule asked for a script NAME and the practice was there under another one. The two sides differ in the place of the compiler: in `test` on the pass side, only in `build` on the fail side, which is the shape the base case exists to refuse and which stays refused although `test` calls `build`. Whoever counts any script with `tsc` in it turns the fail side green; whoever goes back to names alone turns the pass side red."
+}

@@ -1,0 +1,8 @@
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: node src/main.mjs
+        env:
+          USER_PROMPT: hello

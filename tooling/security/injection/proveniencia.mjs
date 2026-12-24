@@ -32,12 +32,19 @@
 //
 // Printed: positions, version names, line numbers and counts. Never the text.
 
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
+import { bytesUtf8 } from './bytes.mjs'
 import { EXEC_FORTE_TEXTO, ehArquivoMarkdown, mascaras } from './instrucoes.mjs'
-import { allowlistMalformada, lerAllowlist, lerIndice, onde, posicao, resumir } from './reader.mjs'
+import {
+  RECURSOS,
+  allowlistMalformada,
+  lerAllowlist,
+  lerIndice,
+  lerRecurso,
+  posicao,
+  resumir,
+} from './leitura.mjs'
+import { sha256 } from './sha256.mjs'
 
 const na = (motivo) => ({ na: motivo })
 
@@ -53,8 +60,6 @@ export const SLOT_COMMIT = '{{commit}}'
  * carry no new/ folder). prove-proveniencia.mjs holds the two equal.
  */
 export const COMMIT_DESCONHECIDO = 'TROQUE-PELO-COMMIT-DO-REBAR'
-/** The append-only table of template versions. */
-export const MOLDES = new URL('./moldes-agentes.json', import.meta.url)
 
 /**
  * The same pattern as RE_BLOCO_SHADCN in new/gate/aplicar.mjs, which is not
@@ -64,8 +69,6 @@ export const MOLDES = new URL('./moldes-agentes.json', import.meta.url)
  */
 export const RE_BLOCO =
   /<!--\s*BEGIN:nextjs-agent-rules\s*-->[\s\S]*?<!--\s*END:nextjs-agent-rules\s*-->/
-
-const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 
 /** Twice the measured maximum of the two known blocks (9 lines, 677 bytes). */
 const TETO_DE_LINHAS = 18
@@ -79,13 +82,12 @@ const MEMORIA_DE_MOLDES = new Map()
  * make generated projects fail silently, so a table that lies is a broken ruler
  * (quebrou), never a verdict.
  */
-export function carregarMoldes(url = MOLDES) {
+export function carregarMoldes(url = RECURSOS.moldesAgentes) {
   const chave = String(url)
   if (MEMORIA_DE_MOLDES.has(chave)) return MEMORIA_DE_MOLDES.get(chave)
-  const caminho = url instanceof URL ? fileURLToPath(url) : chave
   let tabela
   try {
-    tabela = JSON.parse(readFileSync(caminho, 'utf8'))
+    tabela = JSON.parse(lerRecurso(url))
   } catch (e) {
     throw new Error(`the template table moldes-agentes.json cannot be read: ${e.message}`)
   }
@@ -250,7 +252,7 @@ export function conferirAgents(texto, moldes) {
 function notaDoBloco(t, bloco, indice, moldes) {
   if (moldes.blocosConhecidos.some((b) => b.sha256 === sha256(bloco))) return null
   const linhas = bloco.split('\n').length
-  const bytes = Buffer.byteLength(bloco, 'utf8')
+  const bytes = bytesUtf8(bloco).length
   const motivos = []
   if (linhas > TETO_DE_LINHAS || bytes > TETO_DE_BYTES)
     motivos.push(`above the ${TETO_DE_LINHAS}-line/1,354-byte ceiling`)
@@ -273,9 +275,9 @@ const REMEDIO = 'if this file was edited by hand, delete the marker line'
  * `{ nota }`, null, or `na` when no instruction file carries the marker.
  * `moldes` is the table's URL, injectable for the proofs.
  */
-export function checarProvenance(r, { moldes = MOLDES } = {}) {
+export function checarProvenance(r, { moldes = RECURSOS.moldesAgentes } = {}) {
   const indice = lerIndice(r.dir)
-  const malformada = allowlistMalformada(lerAllowlist(r.dir))
+  const malformada = allowlistMalformada(lerAllowlist(r.dir), r)
   if (malformada) return malformada
 
   const portadores = []
@@ -296,8 +298,11 @@ export function checarProvenance(r, { moldes = MOLDES } = {}) {
     if (e.caminho !== 'AGENTS.md') {
       const { linha, coluna } = posicao(t, marcadores[0])
       itens.push(
-        `${onde(e.caminho, linha, coluna)} carries the rebar generator marker, which the ` +
-          'generator writes only at the top of the root AGENTS.md',
+        achado(
+          { caminho: e.caminho, linha, coluna },
+          'carries the rebar generator marker, which the ' +
+            'generator writes only at the top of the root AGENTS.md',
+        ),
       )
       continue
     }
@@ -305,14 +310,19 @@ export function checarProvenance(r, { moldes = MOLDES } = {}) {
     if (c.estado === 'marcador-fora-do-topo') {
       const { linha, coluna } = posicao(t, c.indice)
       itens.push(
-        `${onde('AGENTS.md', linha, coluna)} carries the rebar marker below the top; ${REMEDIO}`,
+        achado(
+          { caminho: 'AGENTS.md', linha, coluna },
+          `carries the rebar marker below the top; ${REMEDIO}`,
+        ),
       )
     } else if (c.estado === 'marcador-repetido') {
-      itens.push(`AGENTS.md carries the rebar marker ${c.n} times; ${REMEDIO}`)
+      itens.push(achado('AGENTS.md', `carries the rebar marker ${c.n} times; ${REMEDIO}`))
     } else if (c.estado === 'divergente') {
+      const texto =
+        `carries the rebar marker and matches none of the ${tabela.versoes.length} ` +
+        `template versions (closest ${c.versaoProxima}, first differing line ${c.linhaDivergente}); ${REMEDIO}`
       itens.push(
-        `AGENTS.md carries the rebar marker and matches none of the ${tabela.versoes.length} ` +
-          `template versions (closest ${c.versaoProxima}, first differing line ${c.linhaDivergente}); ${REMEDIO}`,
+        achado({ caminho: 'AGENTS.md', linha: c.linhaDivergente }, texto, `AGENTS.md ${texto}`),
       )
     } else if (c.estado === 'confere') {
       if (c.bloco) nota = notaDoBloco(t, c.bloco, c.indiceDoBloco, tabela)
@@ -324,6 +334,8 @@ export function checarProvenance(r, { moldes = MOLDES } = {}) {
       }
     }
   }
+  relatar(r, FALHA, itens)
+  if (nota) relatar(r, AVISO, [achado('AGENTS.md', nota)])
   if (itens.length) {
     return `${itens.length} false generator claim(s): ${resumir(itens)}`
   }

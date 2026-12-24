@@ -1,4 +1,4 @@
 {
   "rule": "notice",
-  "why": "Distribution under Apache-2.0 without the NOTICE file: section 4(d) of the license itself requires passing the NOTICE along, so the repository is at odds with the license it declares."
+  "why": "A repository that chose Apache-2.0 and has no NOTICE file. The text here used to say that section 4(d) of the license requires the file, and it does not: it asks whoever redistributes the work to pass on the attribution notices of a NOTICE file IF the work includes one. `simonw/llm` was failed over it on 2026-12-24. The rule is a heuristic now, so this side prints one line under the scoreboard and never reaches the exit code; the state it returns is still what this case locks."
 }

@@ -267,6 +267,7 @@ async function comMcpMutado(mutar) {
     // dies with ERR_MODULE_NOT_FOUND -- which the test would read as "the
     // artifact is stale", pointing at the wrong place.
     await copiarSem(join(RAIZ, 'tooling', 'security'), join(tmp, 'tooling', 'security'), 'proofs')
+    await copiarSem(join(RAIZ, 'tooling', 'report'), join(tmp, 'tooling', 'report'), 'proofs')
     await cp(join(RAIZ, 'package.json'), join(tmp, 'package.json'))
 
     await mutar({
@@ -460,6 +461,7 @@ async function montarRaizDoMedidor(dir, documento) {
     'proofs',
   )
   await copiarSem(join(RAIZ, 'tooling', 'security'), join(dir, 'tooling', 'security'), 'proofs')
+  await copiarSem(join(RAIZ, 'tooling', 'report'), join(dir, 'tooling', 'report'), 'proofs')
   await cp(join(RAIZ, 'verify.config.mjs'), join(dir, 'verify.config.mjs'))
   await cp(join(RAIZ, 'package.json'), join(dir, 'package.json'))
   await writeFile(join(dir, 'README.md'), documento, 'utf8')
@@ -948,16 +950,21 @@ const PASSOS_ESPERADOS = [
   'secret-proofs',
   'steps',
   'strip',
+  'cli',
+  'report',
+  'corpus',
   'proofs',
   'generator-map',
   'site-paths',
   'remote-gate',
   'chain',
   'generator-identity',
+  'package',
   'mcp-template',
   'security',
   'security-table',
   'security-injection',
+  'security-web',
   'security-self',
   'self',
 ]

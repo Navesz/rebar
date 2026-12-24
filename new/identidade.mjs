@@ -53,8 +53,8 @@ export function ambienteDeIdentidade(dono, email, base = process.env) {
 //
 // The generated project pins every reference to rebar to one commit (see
 // MARCA_DO_COMMIT in new/gate/aplicar.mjs), and that commit has to be the code
-// that is running NOW, not a guess about it. Two install layouts exist, and
-// both were measured on 2026-09-13 against
+// that is running NOW, not a guess about it. Three install layouts exist, and the
+// first two were measured on 2026-09-13 against
 // 134f1126e65758781f962681b2e01a7b753c1689:
 //
 //   A GIT CHECKOUT. `git rev-parse --show-toplevel` from rebar's root must BE
@@ -71,6 +71,12 @@ export function ambienteDeIdentidade(dono, email, base = process.env) {
 //   `git+ssh://git@github.com/Navesz/rebar.git#<commit>` for the git form.
 //   The installed package.json carries no `_resolved` and no `gitHead`, and
 //   there is no `.git`. Measured: 66-72 ms.
+//
+//   THE npm PACKAGE. The lock resolves to a registry tarball or to a .tgz on disk,
+//   which names no commit. tooling/package/build.mjs writes the commit it built
+//   from as `gitHead` in the package.json, and only from a tree with no changes.
+//   It is read LAST and only when the lock names no git source: a fork installed
+//   from its own repository must not be pinned to a commit it does not have.
 //
 // Anything else answers null with the reason, and the caller writes a marker
 // that fails loudly. It NEVER falls back to an unpinned spec, and never to
@@ -119,6 +125,19 @@ function gitEm(dir, args) {
 const TARBALL_DO_REBAR = /^https:\/\/codeload\.github\.com\/Navesz\/rebar\/tar\.gz\/([0-9a-f]{40})$/
 const GIT_DO_REBAR =
   /^git\+(?:ssh:\/\/git@|https:\/\/)github\.com\/Navesz\/rebar\.git#([0-9a-f]{40})$/
+
+/** What the lock says of a registry tarball, or of a .tgz installed from disk. */
+const NAO_DIZ_COMMIT = /^(?:https:\/\/registry\.npmjs\.org\/|file:)/
+
+/** The commit tooling/package/build.mjs stamped on the npm package, or null. */
+function commitCarimbado(raiz) {
+  try {
+    const { gitHead } = JSON.parse(readFileSync(join(raiz, 'package.json'), 'utf8'))
+    return /^[0-9a-f]{40}$/.test(gitHead) ? gitHead : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * @returns {{ sha: string|null, fonte?: string, sujo?: boolean, noRemoto?: boolean, motivo?: string }}
@@ -173,12 +192,16 @@ export function commitDoRebar(raizRebar) {
       const resolvido = String(entrada?.resolved ?? '')
       const m = TARBALL_DO_REBAR.exec(resolvido) || GIT_DO_REBAR.exec(resolvido)
       if (m) return { sha: m[1], fonte: `${rotulo} → ${chave}` }
+      const carimbo = NAO_DIZ_COMMIT.test(resolvido) ? commitCarimbado(raiz) : null
+      if (carimbo) return { sha: carimbo, fonte: 'package.json → gitHead' }
       return {
         sha: null,
         motivo: 'the npm lock resolves this package to something that is not a Navesz/rebar commit',
       }
     }
   }
+  const carimbo = commitCarimbado(raiz)
+  if (carimbo) return { sha: carimbo, fonte: 'package.json → gitHead' }
   return {
     sha: null,
     motivo:

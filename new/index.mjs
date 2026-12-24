@@ -267,19 +267,44 @@ function avisarPortaoRemoto(destino, avisos) {
 
 // ──────────────────────────────────────────────────────────────────── main
 
+const USO =
+  'npx --yes https://codeload.github.com/Navesz/rebar/tar.gz/<commit> new <name> [domain[/path]]'
+
+const AJUDA = `rebar new: generates a Next.js site that is born with the gate inside: hooks, CI, the
+rules served to the agent, and a first commit the rulers have already judged.
+
+Usage
+  ${USO}
+
+  <name>            the folder, the package and the repository: lowercase letters, digits, - . _
+  [domain[/path]]   where it will be published, e.g. padaria.com.br or user.github.io/repo
+
+Options
+  -v, --version     print the version
+  -h, --help        print this
+
+It downloads the scaffold and its packages, so it needs the network and a few minutes.
+Exit codes: 0 the project is complete, 1 something is missing or failed, 2 wrong invocation.`
+
 async function main(argv) {
   // Accepts both invocation forms, because both will exist:
   //   node new/index.mjs <nome>                (from the checkout)
   //   npx --yes <rebar commit tarball> new <nome>   (with the bin wired to dispatch)
   const args = argv[0] === 'new' ? argv.slice(1) : argv
+  if (args.includes('--help') || args.includes('-h')) {
+    eco(AJUDA)
+    return 0
+  }
+  if (args.includes('--version') || args.includes('-v')) {
+    eco(JSON.parse(readFileSync(join(RAIZ_REBAR, 'package.json'), 'utf8')).version)
+    return 0
+  }
   const nome = args[0]
 
   const erroNome = validarNome(nome)
   if (erroNome) {
     console.error(`\n  ${erroNome}\n`)
-    console.error(
-      '  usage: npx --yes https://codeload.github.com/Navesz/rebar/tar.gz/<commit> new <name> [domain[/path]]\n',
-    )
+    console.error(`  usage: ${USO}\n`)
     return 2
   }
 

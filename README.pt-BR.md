@@ -10,7 +10,7 @@
 [![verificar](https://github.com/Navesz/rebar/actions/workflows/verificar.yml/badge.svg)](https://github.com/Navesz/rebar/actions/workflows/verificar.yml)
 [![Licença](https://img.shields.io/github/license/Navesz/rebar)](LICENSE)
 [![Regras](https://img.shields.io/badge/regras-40-blue)](#o-que-ele-checa)
-[![Portão](https://img.shields.io/badge/port%C3%A3o-28%20passos-blue)](#o-portão)
+[![Portão](https://img.shields.io/badge/port%C3%A3o-33%20passos-blue)](#o-portão)
 [![Estado](https://img.shields.io/badge/estado-alfa-orange)](ESTADO.md)
 
 [Read in English](README.md) · [Léelo en español](README.es.md) ·
@@ -19,11 +19,11 @@
 
 ![rebar-check rodando no próprio repositório do rebar](docs/assets/rebar-scoreboard.svg)
 
-Essa é a saída real, desenhada da execução por `node tooling/scoreboard.mjs` — e o passo
-`scoreboard` do portão falha quando a imagem deixa de bater com o que o `npx` imprime.
-São três estados, e o terceiro é o que impede o placar de mentir: regra que não se
-aplica imprime `–` **com o motivo** e sai do denominador, em vez de contar como
-aprovação que ela não conquistou.
+Essa é a saída real do `--all`, desenhada dos bytes que o programa imprimiu por
+`node tooling/scoreboard.mjs`, e o passo `scoreboard` do portão falha quando os dois deixam de
+bater. Sem o `--all` sai o que reprovou, onde está, por que importa e o que fazer, e uma linha
+com o veredito. Regra que não se aplica diz isso **com o motivo**, e nunca conta como
+aprovação que não conquistou.
 
 ```bash
 npx github:Navesz/rebar .                     # auditar o que já existe
@@ -41,10 +41,16 @@ No CI é um passo só, e o job cai pelo mesmo exit code que o terminal imprime:
 - uses: Navesz/rebar@<commit>   # a regra `unpinned-remote-exec` aqui embaixo reprova quem não fixa
   with:
     ruler: both                 # check · security · both
+    sarif-file: rebar.sarif     # opcional: para o github/codeql-action/upload-sarif
 ```
+
+Dentro de um workflow, os achados também aparecem nas linhas do pull request. Para outro
+programa há `--json=v2` e `--format=sarif`; o `--json` mantém a forma que tinha, em português.
 
 **Alfa, um mantenedor.** A contribuição mais útil é um falso positivo —
 [relate um](https://github.com/Navesz/rebar/issues/new?template=false-positive.yml) com a saída exata.
+Os que conhecemos estão contados, regra por regra, em 20 repositórios públicos, em
+[tooling/corpus](tooling/corpus/README.md).
 
 ---
 
@@ -82,17 +88,26 @@ ser mais confiável do que a regra que substitui.**
 ## Três estados, e o terceiro é o que impede o placar de mentir
 
 ```
-rebar-check · prumo
-  ✓ editorconfig       tem .editorconfig
-  ✗ dependabot         atualização de dependência automatizada  sem dependabot nem renovate
-  ✓ ci                 tem CI
-  ✓ ci-gates           o CI alcança a verificação que o repositório tem
-  – typecheck          tem script de typecheck  não tem TypeScript
-  11 de 13  ·  1 não se aplica
+rebar-check · ky
+
+✗ dependabot      nothing updates the dependencies
+  package.json:56:2  15 declared here, and no dependabot or renovate file
+  why  A dependency with a known hole stays until somebody remembers it.
+  fix  Add .github/dependabot.yml with the npm ecosystem, or a renovate.json.
+
+⚠ production-url  5 production addresses in the code
+  source/core/constants.ts:134:24     https://backup-api.com
+  source/types/options.ts:473:14      https://sindresorhus.com
+  test-d/network-error-cause.ts:4:29  https://example.com
+  …
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ FAIL  1 failed · 1 to look at · 11 passed · 10 do not apply             exit 1
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-_Recorte de uma saída real contra o `prumo`, medida em 30/08/2026 — é ilustração do formato,
-não placar desta árvore._
+_`sindresorhus/ky` no commit `1feef4d`, medido em 24/12/2026 e cortado no `…`. Mostra o formato;
+não é o resultado desta árvore._
 
 **"Não se aplica" sai do denominador.** Antes de existir, uma pasta vazia com um `.git/` vazio
 tirava 8 de 14 — empatava com o próprio rebar e tirava o dobro do repositório mais rigoroso da
@@ -115,13 +130,17 @@ São <!--n rules.total-->23<!--/n--> regras em duas classes. A régua de seguran
 <!--n rules.security-->17<!--/n--> ([as três réguas](#as-três-réguas)), e é por isso que o selo diz
 <!--n rules.all-->40<!--/n-->.
 
-**<!--n rules.deterministicas-->18<!--/n--> determinísticas** derrubam o exit code:
+**<!--n rules.deterministicas-->17<!--/n--> determinísticas** derrubam o exit code:
 
-São elas: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `notice` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
+São elas: <!--n rules.lista-deterministicas-->`editorconfig` · `dependabot` · `ci` · `ci-gates` · `tests` · `typecheck` · `formatter` · `env-example` · `license` · `readme` · `hooks-executable` · `gate-with-placeholder` · `ai-coauthorship` · `git-identity` · `fake-ui` · `orphan-schema` · `phone`<!--/n-->
 
-**<!--n rules.heuristicas-->5<!--/n--> heurísticas** só informam, e a separação é medida, não estética:
+A maior parte lê projetos JavaScript e TypeScript, e em outra linguagem diz "não se aplica" em
+vez de aprovar. `ai-coauthorship` e `git-identity` são políticas desta casa: só julgam o
+repositório que as adotou, com um `.rebar-coauthors` rastreado.
 
-São elas: <!--n rules.lista-heuristicas-->`content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
+**<!--n rules.heuristicas-->6<!--/n--> heurísticas** só informam, e a separação é medida, não estética:
+
+São elas: <!--n rules.lista-heuristicas-->`notice` · `content-outside-code` · `shadcn-complete` · `production-url` · `raw-hex` · `single-language`<!--/n-->
 
 A regra ingênua de cor literal, medida num repositório real, deu **7 ocorrências e zero
 verdadeiros positivos** — cinco eram comentários documentando a própria regra. Regra
@@ -130,7 +149,7 @@ saída inteira.
 
 ### Toda regra nasce com dois casos
 
-São <!--n proofs.casos-->82<!--/n--> casos, um par por regra, e as <!--n rules.total-->23<!--/n--> regras estão cobertas:
+São <!--n proofs.casos-->95<!--/n--> casos, um par por regra, e as <!--n rules.total-->23<!--/n--> regras estão cobertas:
 
 ```bash
 npm run prove
@@ -166,6 +185,10 @@ dizer nenhuma assinatura _conhecida_, nunca um repositório livre de injeção: 
 o atacante joga depois. O que ele não pega está escrito em
 [tooling/security/README.md](tooling/security/README.md).
 
+Essas treze regras também rodam **no navegador**, sobre arquivos baixados do GitHub, sem servidor
+e sem login: `import { scanGitHub } from 'rebar/web'`. A resposta diz o que foi lido, o que
+foi achado e o que não foi lido. [tooling/security/web](tooling/security/web/README.md) mostra a forma dela.
+
 ## O portão
 
 O checker é uma das camadas, não a única.
@@ -178,9 +201,9 @@ O checker é uma das camadas, não a única.
 | **N4s** | ruleset com check obrigatório | **o servidor** |
 
 `npm run verify` **não é uma camada nova**: é a sequência que o N4 executa e que você roda
-antes dele, hoje com <!--n verify.passos-->28<!--/n--> passos.
+antes dele, hoje com <!--n verify.passos-->33<!--/n--> passos.
 
-Na ordem: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-self` · `self`<!--/n-->
+Na ordem: <!--n verify.lista-passos-->`hygiene` · `hooks` · `commit-msg` · `syntax` · `blocks` · `mcp-server` · `mcp` · `numbers` · `scoreboard` · `format` · `links` · `version` · `secret` · `secret-proofs` · `steps` · `strip` · `cli` · `report` · `corpus` · `proofs` · `generator-map` · `site-paths` · `remote-gate` · `chain` · `generator-identity` · `package` · `mcp-template` · `security` · `security-table` · `security-injection` · `security-web` · `security-self` · `self`<!--/n-->
 
 O N4s existe porque tudo abaixo dele mora em arquivo que o agente edita: o workflow ele apaga,
 o `core.hooksPath` ele remove sem deixar diff. Só o ruleset resiste — e aqui ele está com
@@ -209,16 +232,19 @@ avisada antes de escrever, e não depois.
 O artefato é **derivado, nunca duplicado**: o `npm run verify` o regenera em memória e reprova
 se o disco divergir. É impossível mudar uma regra e esquecer o MCP.
 
-Ele carrega <!--n mcp.artefato.regras-->40<!--/n--> regras de dois módulos, <!--n mcp.artefato.passos-->28<!--/n--> passos de portão e <!--n mcp.artefato.provas-->203<!--/n--> provas, expostos em <!--n mcp.ferramentas-->5<!--/n--> ferramentas.
+Ele carrega <!--n mcp.artefato.regras-->40<!--/n--> regras de dois módulos, <!--n mcp.artefato.passos-->33<!--/n--> passos de portão e <!--n mcp.artefato.provas-->226<!--/n--> provas, expostos em <!--n mcp.ferramentas-->5<!--/n--> ferramentas.
 
 ## Mapa do repositório
 
 | Caminho | O quê |
 |---|---|
-| `tooling/rebar-check/` | a régua de formato e seus <!--n proofs.casos-->82<!--/n--> casos de prova |
+| `tooling/rebar-check/` | a régua de formato e seus <!--n proofs.casos-->95<!--/n--> casos de prova |
 | `tooling/security/` | a régua de segurança |
 | `tooling/verify/` | o executor do portão e as provas por mutação dos passos |
-| `tooling/secret/` | o varredor de segredo, e as <!--n secret.provas-->31<!--/n--> provas de detecção |
+| `tooling/report/` | como um achado aparece: terminal, SARIF, anotação do GitHub, JSON |
+| `tooling/corpus/` | 20 repositórios públicos e o veredito que cada regra deve dar neles |
+| `tooling/package/` | monta o pacote do npm a partir de um commit |
+| `tooling/secret/` | o varredor de segredo, e as <!--n secret.provas-->50<!--/n--> provas de detecção |
 | `new/` | o gerador: moldes, portão, e as provas do mapa de arquivos |
 | `mcp/` | o artefato gerado e o servidor que o serve |
 | `docs/PLANO.md` | o manuscrito único: taxonomia, decisões e a revisão adversarial |

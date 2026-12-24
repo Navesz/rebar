@@ -74,10 +74,10 @@
 // comment here spells one: this file is tracked code, and prove-control.mjs
 // asserts that neither table matches it.
 
-import { posix } from 'node:path'
-
-import { semComentario } from '../../rebar-check/index.mjs'
+import { semComentario } from '../../rebar-check/comentarios.mjs'
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
 import { escapesDecodificados, lerFrontmatter } from './formats.mjs'
 import { arquivosReferenciados } from './mcp-launch.mjs'
 import {
@@ -88,12 +88,11 @@ import {
   lerAllowlist,
   lerCommits,
   lerIndice,
-  onde,
   posicao,
   problemasDeLeitura,
   resumir,
   sugerirEntrada,
-} from './reader.mjs'
+} from './leitura.mjs'
 
 /** "Not applicable": the class leaves the denominator (invariant I4). */
 const na = (motivo) => ({ na: motivo })
@@ -452,8 +451,11 @@ function notasDaAllowlist(allowlist, regra, usouAlguma) {
 }
 
 function errosDaAllowlist(allowlist) {
-  return allowlist.erros.map(
-    (x) => `${NOME_DA_ALLOWLIST}:${x.linha}:${x.coluna} ${escaparSaida(x.mensagem)}`,
+  return allowlist.erros.map((x) =>
+    achado(
+      { caminho: NOME_DA_ALLOWLIST, linha: x.linha, coluna: x.coluna },
+      escaparSaida(x.mensagem),
+    ),
   )
 }
 
@@ -493,10 +495,23 @@ export function checarControlBytes(r) {
     // Names first: a path and a link target are text a terminal prints too.
     const doNome = controlesDoNome(e.caminho)
     if (doNome.length && e.viaSymlink === null)
-      nomes.push(`name ${escaparSaida(e.caminho)} ${doNome.join(' ')}`)
+      nomes.push(
+        achado(
+          e.caminho,
+          `${doNome.join(' ')} in the file name`,
+          `name ${escaparSaida(e.caminho)} ${doNome.join(' ')}`,
+        ),
+      )
     if (e.symlink && e.symlink.alvo) {
       const doAlvo = controlesDoNome(e.symlink.alvo)
-      if (doAlvo.length) nomes.push(`link target of ${escaparSaida(e.caminho)} ${doAlvo.join(' ')}`)
+      if (doAlvo.length)
+        nomes.push(
+          achado(
+            e.caminho,
+            `${doAlvo.join(' ')} in the target of this link`,
+            `link target of ${escaparSaida(e.caminho)} ${doAlvo.join(' ')}`,
+          ),
+        )
     }
 
     // Reading problems of agent files. A mirror entry repeats the content of a
@@ -505,7 +520,14 @@ export function checarControlBytes(r) {
     const motivos = problemasDeLeitura(e, indice).filter(
       (m) => m !== 'nul' && (!espelho(e) || PROBLEMAS_DO_CAMINHO.includes(m)),
     )
-    if (motivos.length) problemas.push(`${escaparSaida(e.caminho)} (${motivos.join(', ')})`)
+    if (motivos.length)
+      problemas.push(
+        achado(
+          e.caminho,
+          `cannot be read the way the agent reads it: ${motivos.join(', ')}`,
+          `${escaparSaida(e.caminho)} (${motivos.join(', ')})`,
+        ),
+      )
 
     if (espelho(e)) continue
     if (e.modo !== '120000') {
@@ -513,14 +535,26 @@ export function checarControlBytes(r) {
       else reaisComBlob++
     }
     if (e.estado === 'ausente') {
-      if (e.tipo !== 'agente') notas.ausentes.push(escaparSaida(e.caminho))
+      if (e.tipo !== 'agente')
+        notas.ausentes.push(
+          achado(
+            e.caminho,
+            'not read: its content is missing from the object store',
+            escaparSaida(e.caminho),
+          ),
+        )
       continue
     }
     if (e.texto === null) continue
     lidos++
     if (e.tipo !== 'agente') {
-      if (e.estado === 'truncado') notas.truncados.push(escaparSaida(e.caminho))
-      if (e.codificacao === 'utf-8-invalido') notas.invalidos.push(escaparSaida(e.caminho))
+      const nome = escaparSaida(e.caminho)
+      if (e.estado === 'truncado')
+        notas.truncados.push(achado(e.caminho, 'read only in its first 8 MiB', nome))
+      if (e.codificacao === 'utf-8-invalido')
+        notas.invalidos.push(
+          achado(e.caminho, 'not valid UTF-8, so its bytes are not judged', nome),
+        )
     }
 
     // An agent file gets the prose set even with a code extension: what an
@@ -531,7 +565,10 @@ export function checarControlBytes(r) {
       quebraDePagina: livre,
       corVisivel: livre,
     })
-    if (soCr) notas.soCr.push(escaparSaida(e.caminho))
+    if (soCr)
+      notas.soCr.push(
+        achado(e.caminho, 'every line ends with a bare carriage return', escaparSaida(e.caminho)),
+      )
     // One escape may decode under two dialects (a JSON unicode escape is also a
     // YAML one): it counts once, under the first path that reads it.
     const escapes = []
@@ -574,7 +611,7 @@ export function checarControlBytes(r) {
             ? ' not followed by LF'
             : ` as a ${g.forma} escape${g.porOnde ? ` read as ${escaparSaida(g.porOnde)}` : ''}`
       const resto = g.n > 1 ? ` (+${g.n - 1} more)` : ''
-      itens.push(`${onde(e.caminho, linha, coluna)} ${rotulo(g.cp)}${forma}${resto}`)
+      itens.push(achado({ caminho: e.caminho, linha, coluna }, `${rotulo(g.cp)}${forma}${resto}`))
     }
     caracteres += todos.length
     for (const a of todos) {
@@ -599,7 +636,12 @@ export function checarControlBytes(r) {
       usouAlguma = true
       continue
     }
-    const item = `commit ${c.id.slice(0, 12)} message ${[...new Set(achados.map((a) => rotulo(a.cp)))].join(' ')}`
+    const vistos = [...new Set(achados.map((a) => rotulo(a.cp)))].join(' ')
+    const item = achado(
+      { commit: c.id },
+      `${vistos} in the message`,
+      `commit ${c.id.slice(0, 12)} message ${vistos}`,
+    )
     if (achados.some((a) => !SO_AVISO_NA_MENSAGEM.has(a.cp))) {
       nomes.push(item)
       commitIsentavel = true
@@ -680,6 +722,7 @@ export function checarControlBytes(r) {
   if (erros.length) {
     partes.push(`${NOME_DA_ALLOWLIST} is malformed, and that is never exempt: ${resumir(erros)}`)
   }
+  relatar(r, FALHA, [...itens, ...nomes, ...problemas, ...erros])
   if (partes.length) return partes.join(' · ')
 
   if (lidos === 0 && commits.length === 0) return na('no tracked text file')
@@ -713,7 +756,16 @@ export function checarControlBytes(r) {
         `f); single-quote the message next time, or add {regra, motivo, commit} to ${NOME_DA_ALLOWLIST}`,
     )
   }
-  nota.push(...notasDaAllowlist(allowlist, 'control-bytes', usouAlguma))
+  const daLista = notasDaAllowlist(allowlist, 'control-bytes', usouAlguma)
+  nota.push(...daLista)
+  relatar(r, AVISO, [
+    ...notas.truncados,
+    ...notas.ausentes,
+    ...notas.invalidos,
+    ...notas.soCr,
+    ...notas.mensagens,
+    ...daLista,
+  ])
   return nota.length ? { nota: nota.join(' · ') } : null
 }
 
@@ -822,9 +874,11 @@ export function checarMcpAnsiEscape(
   if (!candidatos.size) {
     const erros = errosDaAllowlist(allowlist)
     if (erros.length) {
+      relatar(r, FALHA, erros)
       return `${NOME_DA_ALLOWLIST} is malformed, and that is never exempt: ${resumir(erros)}`
     }
     const nota = notasDaAllowlist(allowlist, 'mcp-ansi-escape', false)
+    relatar(r, AVISO, nota)
     return nota.length ? { nota: nota.join(' · ') } : na('no MCP server source tracked')
   }
 
@@ -860,12 +914,13 @@ export function checarMcpAnsiEscape(
     achados.sort((a, b) => a.indice - b.indice)
     for (const a of achados) {
       const { linha, coluna } = posicao(codigo, a.indice)
-      itens.push(`${onde(e.caminho, linha, coluna)} ${a.explicacao}`)
+      itens.push(achado({ caminho: e.caminho, linha, coluna }, a.explicacao))
     }
   }
 
   const erros = errosDaAllowlist(allowlist)
   if (itens.length || erros.length) {
+    relatar(r, FALHA, [...itens, ...erros])
     const partes = []
     if (itens.length) {
       partes.push(
@@ -881,5 +936,6 @@ export function checarMcpAnsiEscape(
     return partes.join(' · ')
   }
   const nota = notasDaAllowlist(allowlist, 'mcp-ansi-escape', usouAlguma)
+  relatar(r, AVISO, nota)
   return nota.length ? { nota: nota.join(' · ') } : null
 }

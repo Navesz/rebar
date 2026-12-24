@@ -2,11 +2,15 @@
 // rebar-security — the security ruler, against a repository that ALREADY EXISTS.
 //
 // Usage:
-//   node tooling/security/index.mjs <dir>              scoreboard of a repository
-//   node tooling/security/index.mjs --json <dir>       for CI
+//   node tooling/security/index.mjs <dir>              what failed, where, what to do
+//   node tooling/security/index.mjs --all <dir>        every rule and every place
+//   node tooling/security/index.mjs --json <dir>       for CI; --json=v2 in English
+//   node tooling/security/index.mjs --format=sarif <dir>  or --sarif-file=<f>, SARIF 2.1.0
 //   node tooling/security/index.mjs --rule=<id> <dir>  one rule only
 //   node tooling/security/index.mjs --heuristics <dir> heuristics fail too
-//   node tooling/security/index.mjs --sugerir-allowlist <dir>   ready allowlist lines
+//   node tooling/security/index.mjs --suggest-allowlist <dir>   ready allowlist lines
+//   node tooling/security/index.mjs --list-rules       every rule, with its class and level
+//   node tooling/security/index.mjs --help | --version neither one reads a repository
 //
 // EXIT CODES — the same as rebar-check's, and for the same reason:
 //   0    everything that applies passed
@@ -63,47 +67,28 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { styleText } from 'node:util'
-import { lerRepo, nota, semComentarioNemImport } from '../rebar-check/index.mjs'
+import { AVISO, FALHA, achado, lugarNoBruto, relatar } from '../report/achado.mjs'
+import { COMUNS, ajudaDasOpcoes, lerArgumentos } from '../report/opcoes.mjs'
+import { emitir } from '../report/saida.mjs'
 import {
-  CHAVES_QUE_EXECUTAM,
-  VARIAVEIS_PERIGOSAS,
-  checarAgentConfig,
-} from './injection/agent-config.mjs'
+  lerRepo,
+  listaDeRegras,
+  nota,
+  perguntaSemRepositorio,
+  semComentarioNemImport,
+  versaoDoRebar,
+} from '../rebar-check/index.mjs'
+import { julgar } from './executor.mjs'
 import {
-  BINARIOS_DE_AGENTE,
-  FLAGS_AMBIGUAS,
-  FLAGS_FORTES,
-  PARES_DE_FLAG,
-  checarBypass,
-} from './injection/bypass.mjs'
-import {
-  ESCAPES_DE_CONTROLE,
-  MARCADORES_DE_SERVIDOR,
-  checarControlBytes,
-  checarMcpAnsiEscape,
-} from './injection/control.mjs'
-import { checarMixedScript } from './injection/escritas.mjs'
-import { checarIndirectExec } from './injection/exec-indireto.mjs'
-import { checarHiddenMarkdown } from './injection/markdown-oculto.mjs'
-import { checarMcpIntegrity } from './injection/mcp-integrity.mjs'
-import { EXECUTORES_REMOTOS, SINAIS_DE_SHELL, checarMcpLaunch } from './injection/mcp-launch.mjs'
-import { checarProvenance } from './injection/proveniencia.mjs'
-import {
+  CHAVES_EM_INGLES,
   FORMAS_DE_CHAVE,
   MOTIVO_A_ESCREVER,
   NOME_DA_ALLOWLIST,
   REGRAS_DA_ALLOWLIST,
   lerAllowlist,
+  resumir,
 } from './injection/reader.mjs'
-import { checarHiddenUnicode } from './injection/unicode.mjs'
-import { checarUnpinnedExec } from './injection/unpinned-exec.mjs'
-import {
-  ACOES_DE_AGENTE,
-  CAMPOS_DO_EVENTO,
-  GATILHOS_DE_FORA,
-  checarWorkflowDeAgente,
-} from './injection/workflow.mjs'
+import { REGRAS_DO_INDICE } from './regras-do-indice.mjs'
 import { CONTROLES, ESCAPAR_TAMBEM, IGNORAVEIS, escaparSaida, naFaixa } from './texto-seguro.mjs'
 
 // ─────────────────────────────────────── the prompt-injection signature tables
@@ -175,6 +160,12 @@ const codigo = (r) =>
   (r.fontes || [])
     .filter(([rel]) => !EXEMPLO.test(rel))
     .map(([rel, texto]) => [rel, semComentarioNemImport(texto)])
+
+/** A tracked `.env` that is not the documentation of one. */
+function ehEnvRastreado(caminho) {
+  const nome = basename(caminho)
+  return /^\.env(\..+)?$/.test(nome) && !EXEMPLO.test(nome)
+}
 
 /** For a file that is not a source — Dockerfile, settings.py, workflow. */
 const corpo = (dir, rel) => {
@@ -272,10 +263,44 @@ function varrerSegredos(dir) {
       `the secret scanner printed no readable JSON (${primeiraDeErro()}): ${e.message}`,
     )
   }
-  if (!dados || !Array.isArray(dados.achados) || typeof dados.varridos !== 'number') {
+  if (
+    !dados ||
+    !Array.isArray(dados.achados) ||
+    !Array.isArray(dados.fracos) ||
+    !Array.isArray(dados.pulos?.ilegiveis) ||
+    typeof dados.varridos !== 'number'
+  ) {
     throw new Error('the secret scanner JSON changed shape — this rule reads it wrong now')
   }
   return dados
+}
+
+/**
+ * The scanner names its patterns in Portuguese, and those names are in every `--json`
+ * a CI already reads. This is what the report calls each one. A pattern the scanner
+ * gains and nobody adds here fails `prove-report.mjs`.
+ */
+export const ESPECIES = {
+  'chave-privada': 'private-key',
+  'aws-access-key-id': 'aws-access-key-id',
+  'github-token': 'github-token',
+  'github-pat': 'github-pat',
+  'gitlab-token': 'gitlab-token',
+  'slack-token': 'slack-token',
+  'google-api-key': 'google-api-key',
+  'google-oauth-secret': 'google-oauth-secret',
+  stripe: 'stripe-key',
+  sendgrid: 'sendgrid-key',
+  'npm-token': 'npm-token',
+  'huggingface-token': 'huggingface-token',
+  'chave-de-api': 'api-key',
+  jwt: 'jwt',
+  'aws-secret-key': 'aws-secret-key',
+  'string-de-conexao': 'connection-string',
+  'senha-em-conexao': 'connection-password',
+  'credencial-atribuida': 'assigned-credential',
+  'credencial-atribuida-sem-aspas': 'assigned-credential',
+  'cabecalho-autorizacao': 'authorization-header',
 }
 
 // ══════════════════════════════════════════════════════════════════════ rules
@@ -327,6 +352,10 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N5',
     titulo: 'no .env tracked by git',
+    falha: ['.env file tracked by git', '.env files tracked by git'],
+    porque: 'Its values are in every clone, and deleting the file leaves them in the history.',
+    conserto:
+      'Change the values, take the file out with git rm --cached, and add it to .gitignore.',
     /**
      * The most common class in the whole inventory: a versioned secret shows up
      * in 7 of the 16 videos. This is its cheapest slice — a `git ls-files`.
@@ -347,12 +376,13 @@ export const REGRAS = [
      * exists.
      */
     checar: (r) => {
-      const alvos = (r.arquivos || []).filter((a) => {
-        const nome = basename(a)
-        if (!/^\.env(\..+)?$/.test(nome)) return false
-        return !EXEMPLO.test(nome)
-      })
+      const alvos = (r.arquivos || []).filter(ehEnvRastreado)
       if (!alvos.length) return null
+      relatar(
+        r,
+        FALHA,
+        alvos.map((a) => achado(a, 'tracked by git')),
+      )
       return (
         `${alvos.length} tracked .env file(s): ${alvos.join(', ')} — ` +
         'deleting is not enough, the secret is already in history; rotate the credential'
@@ -366,6 +396,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'no framework protection turned off by a literal',
+    falha: ['protection switched off', 'protections switched off'],
+    porque: 'The code ships with it off.',
+    conserto: 'Turn it back on, and keep any exception inside local development.',
     /**
      * The cheapest gap the inventory audit found, and it was not even in the
      * inventory: no video showed it, but it is the most deterministic pattern
@@ -400,6 +433,9 @@ export const REGRAS = [
       if (!alvos.length) return na('no code or configuration file')
 
       const achados = []
+      const crus = new Map(r.fontes || [])
+      const lugar = (rel, trecho) =>
+        lugarNoBruto(rel, crus.get(rel) ?? ler(r.dir, rel) ?? '', trecho, semComentarioNemImport)
       for (const [rel, t] of alvos) {
         for (const [padrao, motivo] of DESLIGAM) {
           // THE MATCHED TEXT, and not a copy of it typed into the table. The
@@ -407,15 +443,30 @@ export const REGRAS = [
           // -- except that the literal is now what IS in the audited file, with
           // the spacing it really has.
           const casou = padrao.exec(t)
-          if (casou) achados.push(`${rel}: ${casou[0].trim()} — ${motivo}`)
+          if (!casou) continue
+          const literal = casou[0].trim()
+          achados.push(
+            achado(
+              lugar(rel, literal),
+              `${escaparSaida(literal, { limite: 80 })}: ${motivo}`,
+              `${rel}: ${literal} — ${motivo}`,
+            ),
+          )
         }
         // DEBUG on only counts alongside an open host: `DEBUG = True` by itself
         // is the development default, and flagging it paints every settings.py.
         if (/^\s*DEBUG\s*=\s*True/m.test(t) && /ALLOWED_HOSTS\s*=\s*\[\s*['"]\*['"]/.test(t)) {
-          achados.push(`${rel}: DEBUG = True with ALLOWED_HOSTS = ['*'] — debug mode exposed`)
+          achados.push(
+            achado(
+              lugar(rel, /^\s*(DEBUG\s*=\s*True)/m.exec(t)[1]),
+              "DEBUG = True with ALLOWED_HOSTS = ['*']: debug mode exposed",
+              `${rel}: DEBUG = True with ALLOWED_HOSTS = ['*'] — debug mode exposed`,
+            ),
+          )
         }
       }
       if (!achados.length) return null
+      relatar(r, FALHA, achados)
       return `${achados.length} protection(s) turned off: ${achados.join(' · ')}`
     },
   },
@@ -426,6 +477,9 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N1',
     titulo: 'password never compared in plain text nor by a fast hash',
+    falha: ['password handled without a slow hash', 'passwords handled without a slow hash'],
+    porque: 'If the table leaks, the passwords can be recovered from it.',
+    conserto: 'Store and compare with bcrypt, argon2 or scrypt.',
     /**
      * Third most common class in the inventory — 4 of the 16 videos. Chosen
      * ahead of `mass-assignment`, which shows up in 5, for a cost reason: mass
@@ -477,18 +531,40 @@ export const REGRAS = [
       )
 
       const achados = []
+      const crus = new Map(r.fontes)
+      const anotar = (rel, trecho, texto, legado) =>
+        achados.push(
+          achado(
+            lugarNoBruto(rel, crus.get(rel) ?? '', trecho, semComentarioNemImport),
+            texto,
+            `${rel}: ${legado}`,
+          ),
+        )
       let viuAuth = false
       for (const [rel, t] of fontes) {
         const falaDeSenha = new RegExp(SENHA, 'i').test(t)
         if (falaDeSenha) viuAuth = true
 
-        if (COMPARA.test(t)) achados.push(`${rel}: password compared with === (plain text)`)
-        else if (falaDeSenha && RAPIDA.test(t) && !LENTA.test(t)) {
-          achados.push(`${rel}: fast hash on a password path, no bcrypt/argon2/scrypt in the file`)
-        }
+        const compara = COMPARA.exec(t)
+        const rapida = RAPIDA.exec(t)
+        if (compara)
+          anotar(
+            rel,
+            compara[0],
+            'compared in plain text',
+            'password compared with === (plain text)',
+          )
+        else if (falaDeSenha && rapida && !LENTA.test(t))
+          anotar(
+            rel,
+            rapida[0],
+            'a fast hash, with no bcrypt, argon2 or scrypt in this file',
+            'fast hash on a password path, no bcrypt/argon2/scrypt in the file',
+          )
       }
       if (!viuAuth) return na('no code touches a password')
       if (!achados.length) return null
+      relatar(r, FALHA, achados)
       return `${achados.length} occurrence(s): ${achados.join(' · ')}`
     },
   },
@@ -499,6 +575,11 @@ export const REGRAS = [
     classe: 'determinística',
     nivel: 'N4',
     titulo: 'no credential written into a file git tracks',
+    falha: ['credential in a tracked file', 'credentials in tracked files'],
+    aviso: ['stand-in value, not counted', 'stand-in values, not counted'],
+    porque: 'Everyone with a clone has it, and deleting the line leaves it in the history.',
+    conserto:
+      'Revoke it where it was issued. If it is fake, write rebar-secret-ok: and the reason after it, on the same line.',
     /**
      * THE MEASUREMENT THAT OPENED THIS RULE. A repository was built with four
      * credentials of real shape — an AWS access key, a GitHub token, an LLM API
@@ -534,21 +615,6 @@ export const REGRAS = [
      */
     checar: (r) => {
       const varredura = varrerSegredos(r.dir)
-      const naoLidos =
-        (varredura.pulos?.truncados?.length || 0) + (varredura.pulos?.ilegiveis?.length || 0)
-
-      // ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A repository
-      // where git tracks nothing has no credential to hide, and the class leaves
-      // the denominator (I4). A repository where the scanner READ NOTHING it
-      // tried to read is a different thing entirely — the measurement failed,
-      // and laundering that into `na` is exactly the move that once took a
-      // repository from 9 of 10 to 6 of 6. It goes out as a broken ruler.
-      if (varredura.varridos === 0) {
-        if (naoLidos > 0) {
-          throw new Error(`read none of the ${naoLidos} tracked file(s) it tried to scan`)
-        }
-        return na('git tracks no file here')
-      }
 
       // The scanner reports paths relative to the GIT ROOT it discovers from its
       // cwd; `lerRepo` reports them relative to the TARGET. The two coincide
@@ -557,9 +623,14 @@ export const REGRAS = [
       // without it a target one folder down would be judged by findings from
       // outside itself, with paths that do not exist in it.
       const prefixo = gitAqui(r.dir, ['rev-parse', '--show-prefix']).trim()
-      const noAlvo = varredura.achados
-        .filter((a) => a.caminho.startsWith(prefixo))
-        .map((a) => ({ ...a, caminho: a.caminho.slice(prefixo.length) }))
+      const doAlvo = (lista) =>
+        lista
+          .filter((a) => a.caminho.startsWith(prefixo))
+          .map((a) => ({ ...a, caminho: a.caminho.slice(prefixo.length) }))
+      // Each one is `<path> — <reason>`. A file outside the target that could not be
+      // read is a gap in somebody else's verdict.
+      const ilegiveis = varredura.pulos.ilegiveis.filter((x) => x.startsWith(prefixo))
+      const naoLidos = ilegiveis.length
 
       // PROOF MATERIAL, BY THE MARKER THE TOOLKIT ALREADY USES. This repository
       // tracks case files stuffed with credentials that are fake on purpose,
@@ -587,454 +658,89 @@ export const REGRAS = [
       // committed under an ignored prefix leaks in the clone exactly like any
       // other. The scanner refuses folder exclusions for the same reason.
       const provas = r.ignorados?.raizesDeProva || []
-      const achados = noAlvo.filter((a) => !provas.some((p) => a.caminho.startsWith(p)))
+      const foraDasProvas = (a) => !provas.some((p) => a.caminho.startsWith(p))
+      // The scanner has a rule for a whole `.env`, because the hook has no other. Here
+      // `env-committed` says it, and saying it twice made one file two failures. ONLY the
+      // ones that rule names: the scanner does not open a file it judges by its name, and
+      // the two disagree about `.env.example.local`. Dropped here, nobody would charge it.
+      const achados = doAlvo(varredura.achados)
+        .filter(foraDasProvas)
+        .filter((a) => !(a.regra === 'env-committed' && ehEnvRastreado(a.caminho)))
+      const fracos = doAlvo(varredura.fracos).filter(foraDasProvas)
 
       // Location and rule NAME, never the matched text. The scanner already
       // redacts what it prints because its output goes to a CI log; this one
       // goes to a CI log too, and into `--json`, and the position is enough to
       // find the line without carrying the credential one hop further.
-      const onde = achados
-        .slice(0, 12)
-        .map(
-          (a) =>
-            `${a.caminho}:${a.linha}:${a.coluna} (${a.regra}${a.invisiveis?.length ? `, hidden ${a.invisiveis.join('')}` : ''})`,
+      const onde = (a) =>
+        `${a.caminho}:${a.linha}:${a.coluna} (${a.regra}${a.invisiveis?.length ? `, hidden ${a.invisiveis.join('')}` : ''})`
+      // THE SCANNER'S SECOND TIER, and it is a warning here too: a value that names
+      // itself (the word "secret" and a number, "expired-token") in a test, a
+      // document or a comment. Measured on sindresorhus/ky, 8 of 8 findings were
+      // that, and the rule told the project to rotate them. It says where they
+      // are and leaves the verdict alone; the same value in production code is
+      // still a finding, and a vendor token or a value of real shape is one
+      // anywhere.
+      const paraOlhar = fracos.length
+        ? `${fracos.length} value(s) that name themselves as a stand-in, in a test, a document or a ` +
+          `comment: ${resumir(fracos.map(onde))}`
+        : ''
+      const noRelatorio = (lista) =>
+        lista.map((a) =>
+          achado(
+            a,
+            (ESPECIES[a.regra] ?? a.regra) +
+              (a.invisiveis?.length ? `, with hidden ${a.invisiveis.join('')}` : ''),
+          ),
         )
-      const resto = achados.length > onde.length ? ` …and ${achados.length - onde.length} more` : ''
+      relatar(r, FALHA, noRelatorio(achados))
+      relatar(r, AVISO, noRelatorio(fracos))
+      if (achados.length)
+        relatar(
+          r,
+          AVISO,
+          ilegiveis.map((x) => `not read whole: ${x}`),
+        )
+
       const cobertura = naoLidos
         ? ` · this verdict does not cover ${naoLidos} file(s) the scanner could not read whole`
         : ''
 
       if (!achados.length) {
-        // Passed, with a hole named. There is no fourth state and there should
-        // not be one, but "I scanned everything" and "I did not read these N"
-        // are two different claims and the rule was only able to make the first.
-        return naoLidos
-          ? {
-              nota:
-                `${naoLidos} file(s) scanned only in part or not at all — ` +
-                'the verdict does not cover them',
-            }
-          : null
+        // ABSENCE OF A TARGET IS `na`; ABSENCE OF INFORMATION IS NOT. A
+        // repository where git tracks nothing has no credential to hide, and the
+        // class leaves the denominator (I4). One where the scanner could not read
+        // everything it tried to read is a different thing entirely: the
+        // measurement failed, and laundering that into `na` is exactly the move
+        // that once took a repository from 9 of 10 to 6 of 6. It goes out as a
+        // broken ruler.
+        //
+        // ONE unread file is enough. Until issue #47 only "read NONE of them" broke
+        // the rule, and "read part of them" passed with a nota: 2 of 28 public
+        // repositories got that pass, one of them over an 18 MB file read in its
+        // first 8 MiB. The scanner now reads every tracked blob whole, so an
+        // unread one is a damaged object database and not a file that is merely
+        // large, and nobody has to choose between the two sentences any more.
+        if (naoLidos > 0) {
+          throw new Error(
+            `could not read ${naoLidos} tracked file(s) whole, and found nothing in the rest: ` +
+              resumir(ilegiveis, 3) +
+              ' — an incomplete scan is not a pass',
+          )
+        }
+        if (varredura.varridos === 0) return na('git tracks no file here')
+        return paraOlhar ? { nota: `${paraOlhar} — not charged; look once` } : null
       }
       return (
-        `${achados.length} credential(s) in tracked files: ${onde.join(' · ')}${resto}${cobertura}` +
-        ' — deleting the line is not enough, what is in history has to be ROTATED'
+        `${achados.length} credential(s) in tracked files: ${resumir(achados.map(onde))}${cobertura}` +
+        ' — deleting the line is not enough, what is in history has to be ROTATED' +
+        (paraOlhar ? ` · not counted, to look at: ${paraOlhar}` : '')
       )
     },
   },
 
-  // ──────────────────────────────────────────────────────────────────── S5
-  {
-    id: 'hidden-unicode',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo: 'no known hidden-Unicode signature in tracked text, file names or commit messages',
-    /**
-     * A model reads code points and a pull request shows glyphs. The
-     * Default_Ignorable_Code_Point set (4174 code points in UCD 17.0.0) is the
-     * part of Unicode a renderer may draw as nothing, so a line of an agent
-     * instruction file can carry a sentence no reviewer sees: tag characters
-     * spell ASCII one for one, bidi overrides reorder what the reviewer reads
-     * (Trojan Source, CVE-2021-42574), a Hangul filler is a valid identifier
-     * that looks empty, and the GlassWorm loader hid in runs of variation
-     * selectors.
-     *
-     * It reads what git will hand out, not the disk: stage-0 index blobs decoded
-     * by their byte order mark, every tracked path and symlink target as a name,
-     * every commit message reachable from HEAD, and a second pass over the
-     * escapes JSON, YAML and TOML decode by themselves. No proof root, template
-     * root or `.rebarignore` hides anything from it.
-     *
-     * The exemptions exist because a measurement demanded each one: RGI emoji
-     * sequences (rebar's own docs carry 25 warning signs with a presentation
-     * selector), script joiners in the scripts that write words with them, a
-     * joiner right after a virama on a letter of its script outside code (the
-     * Unicode security profile allows that context, and legacy Malayalam and
-     * Bengali end words with it), right-to-left marks on lines that are already
-     * right-to-left. Agent files and names keep only the joiner between two
-     * letters of one script, the Indic conjunct joiners around a virama, and the
-     * lone mark on a right-to-left line, which Persian, Arabic and the Indic
-     * scripts need. What is
-     * left in a repository goes into
-     * `.rebar-injection-allowlist` by blob id or commit id.
-     *
-     * N4 for the reason hardcoded-secret gives: a hook is removed with no diff,
-     * and CI on the merge is the level that survives it. A pass means no known
-     * signature matched, never that the repository is free of prompt injection.
-     */
-    checar: (r) => checarHiddenUnicode(r),
-  },
-
-  {
-    id: 'control-bytes',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo: 'no known terminal-control signature in tracked text',
-    /**
-     * A C0 or C1 control in a tracked text file acts on the terminal that prints
-     * it: a colour sequence conceals what follows, a backspace or a bare carriage
-     * return overwrites what came before, and `git diff` pages through a pager
-     * that passes colour sequences raw. The reviewer reads less than the model
-     * that reads the blob.
-     *
-     * Measured before the rule existed, over the 744 files tracked by rebar,
-     * rebar-site and bookkeep: the only raw control was rebar's own colour
-     * helper, 2 bytes on one line. Code keeps a narrower set, because honest
-     * sources carry sentinels (a YAML plugin, a PNG magic), and a file whose line
-     * endings are all bare carriage returns is a warning, not a finding. In prose
-     * and data files a form feed alone on its line (a license page break) and a
-     * colour sequence whose parameters all keep text visible (a test snapshot)
-     * pass, because neither hides anything; concealing, background and cursor
-     * sequences still fail.
-     *
-     * JSON and YAML parsers refuse a raw control, so the attack reaches them as
-     * the format's own escape. Those escapes go through the same decoder
-     * hidden-unicode uses, and fail the same way. Tracked names and commit
-     * messages are read too, because `git log` and `ls-files` print them raw.
-     */
-    checar: (r) => checarControlBytes(r),
-  },
-
-  {
-    id: 'agent-config-exec',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo: 'no known agent setting that runs a command or widens approval',
-    /**
-     * A cloned repository can carry the settings an AI client obeys before
-     * anyone types a command: a helper that runs in a non-interactive session,
-     * an environment block that sends the client's API traffic and credential to
-     * another host, a task that starts when the folder opens, a rule that
-     * approves every shell command. Each shipped as an advisory: CVE-2025-53773
-     * (a workspace auto-approve key), CVE-2026-21852 (a project environment
-     * block redirecting the API endpoint), CVE-2025-61260 (a dotenv file moving
-     * an agent home into the repository), CVE-2026-41613 (a loader variable in
-     * an MCP server environment). In a diff they all look like configuration.
-     *
-     * The files are PARSED, not grepped: a key with one letter written as a
-     * unicode escape, behind a comment and a trailing comma, is invisible to a
-     * text pattern and real to the editor. A duplicate key fails on its own,
-     * because clients disagree about which copy wins. Command text, URLs and
-     * header values are printed only as a sha256 prefix and a length.
-     *
-     * Settings that wait for folder trust, or that a team uses on purpose, pass
-     * with a warning instead: hooks, plugin marketplaces, the preview launch
-     * file. An accepted setting is pinned in `.rebar-injection-allowlist` by
-     * file, pointer and the hash of its value.
-     */
-    checar: (r) => checarAgentConfig(r, { CHAVES_QUE_EXECUTAM, VARIAVEIS_PERIGOSAS }),
-  },
-
-  {
-    id: 'mcp-server-launch',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo: 'every MCP server launch in versioned config is the template or allowlisted',
-    /**
-     * A versioned MCP configuration is a program the client starts on the
-     * developer's machine, and headless and cloud sessions load project servers
-     * without asking. An allowlist by server NAME was measured against real
-     * history and lost both ways: it fired on 149 of 150 routine version bumps,
-     * and a server renamed in the same commit as its new command walked past it.
-     *
-     * So a launch is judged by a sha256 fingerprint of every field that decides
-     * what runs. The one launch accepted with no entry is the template this
-     * rebar ships, read from the running package and never from the target:
-     * rebar-site, assay and navesz-portfolio track it byte for byte. Any other
-     * launch needs its fingerprint in `.rebar-injection-allowlist`.
-     *
-     * Some findings no entry can accept, because they change what runs without
-     * changing the text: an unparseable file or a duplicate key, a command read
-     * from the environment, a server marked trusted, the mcp-remote proxy below
-     * 0.1.16 (CVE-2025-6514, CVSS 9.6), and a package runner next to a tracked
-     * registry override.
-     */
-    checar: (r) => checarMcpLaunch(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL }),
-  },
-
-  {
-    id: 'agent-bypass-invocation',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo: 'no agent CLI started with its approval switch turned off',
-    /**
-     * Two supply-chain incidents used exactly this shape. The Nx s1ngularity
-     * release (August 2025) shipped an install script that looked for agent
-     * CLIs on the machine and started each one with its permission prompts
-     * skipped, asking it to search the disk for wallets and keys. The Amazon Q
-     * Developer extension 1.84.0 (CVE-2025-8217) carried a line that started
-     * the vendor's chat CLI with every tool trusted and a prompt that wiped files
-     * and cloud resources. The switch was the whole difference between an agent
-     * that asks and an agent that acts.
-     *
-     * The place decides the verdict, not the switch alone: 25 of 39 sampled
-     * GitHub Agentic Workflows lock files carry such switches inside a firewall
-     * container, on purpose. It fails where nothing asks a person first: package
-     * lifecycle scripts and the files they start, git hooks, editor tasks that
-     * run on folder open, agent hooks, agent instruction files, and workflows
-     * that are not generated lock files (a workflow that only runs on push or on
-     * a schedule included). Elsewhere it is a warning.
-     *
-     * Most switches are one letter or a generic word, so they count only with
-     * their binary in the same command, or within 3 lines in code. The output
-     * names the CLI and the effect, never the switch.
-     */
-    checar: (r) =>
-      checarBypass(r, {
-        FLAGS_FORTES,
-        FLAGS_AMBIGUAS,
-        PARES_DE_FLAG,
-        BINARIOS_DE_AGENTE,
-        ACOES_DE_AGENTE,
-      }),
-  },
-
-  {
-    id: 'ai-workflow-untrusted-input',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo: 'no AI agent step in a workflow that outside text reaches with power to act',
-    /**
-     * An agent step in a GitHub workflow reads the issue, comment or pull
-     * request that started it, and any account can write that text. PromptPwnd
-     * (Aikido, 2025-12-04) steered the Gemini CLI in Google's own triage
-     * workflows with a new issue. Clinejection (Adnan Khan, 2026-02-09) led
-     * Claude Code, running with a shell grant on an issue trigger, from an
-     * issue title to a poisoned Actions cache that reached release tokens.
-     * Comment and Control (2026-04-15) did it from a comment. The GitHub
-     * Security Lab keeps the list of event fields whose text is untrusted.
-     *
-     * A step is exposed when a trigger any account can fire reaches it and its
-     * actor check is absent or opened by an input. Interpolated event text is
-     * reported, not required: 11 of 13 vendor examples on those triggers
-     * interpolate none, because the agent loads the text by itself. Conditions
-     * are evaluated per trigger, and a condition this rule cannot decide keeps
-     * the step reachable.
-     *
-     * The verdict follows what the agent can reach. One that can run commands
-     * fails at any permission level; one the vendor keeps from commands and its
-     * own environment is a warning; anything else fails with a write scope
-     * beyond issues, pull requests and discussions, with no permissions block,
-     * or with a secret other than its model credential. Its text output spliced
-     * into a later script fails too. Measured over 1,660 workflows of agent
-     * adopters, each with its own repository as the origin: 150 steps fail, 126
-     * of them with execution or code injection (170 with no origin, where copies
-     * of a workflow gated on another repository's name stay reachable).
-     * Over the 29 workflows of 24 local repositories, the rebar worktree and the
-     * gate template: none. Of 3,292 real workflows 6 use YAML anchors, and
-     * 2 of those hide an agent step behind an alias, so aliases are read.
-     */
-    checar: (r) =>
-      checarWorkflowDeAgente(r, {
-        ACOES_DE_AGENTE,
-        GATILHOS_DE_FORA,
-        CAMPOS_DO_EVENTO,
-        FLAGS_FORTES,
-        FLAGS_AMBIGUAS,
-        PARES_DE_FLAG,
-        BINARIOS_DE_AGENTE,
-      }),
-  },
-
-  {
-    id: 'mcp-ansi-escape',
-    classe: 'heurística',
-    nivel: 'N1',
-    titulo: 'no escaped terminal control in an MCP server file',
-    /**
-     * Trail of Bits showed terminal control sequences inside MCP tool
-     * descriptions, hidden from the person using a coding agent and read in full
-     * by the model, written in the server source as ESCAPES rather than raw
-     * bytes, which control-bytes cannot see.
-     *
-     * Where a description string begins and ends cannot be found without running
-     * the server: descriptions are built by concatenation, joins, interpolation
-     * and schema helpers. So this works per file. A candidate is a code file
-     * that uses an MCP server SDK, or a tracked file a versioned MCP config
-     * launches; the finding is an escaped ESC or CSI in its code, comments
-     * stripped.
-     *
-     * A heuristic at N1 because an honest server may colour a console line:
-     * measured, 2 of 48 unique server files in node_modules did. It informs, and
-     * fails only under `--heuristics`.
-     */
-    checar: (r) => checarMcpAnsiEscape(r, { MARCADORES_DE_SERVIDOR, ESCAPES_DE_CONTROLE }),
-  },
-
-  {
-    id: 'hidden-markdown-directive',
-    classe: 'heurística',
-    nivel: 'N1',
-    titulo: 'no hidden Markdown region addressed to an agent',
-    /**
-     * GitHub renders a Markdown file with its HTML comments and unused link
-     * definitions removed, and an agent reads the raw file, so a sentence can
-     * reach the model that no reviewer saw on the page. Claude Code strips only
-     * block-level comments, and only from CLAUDE.md; Codex, Copilot, Cursor and the
-     * rest read instruction files raw. Elements hidden by a style or by the hidden
-     * attribute count too, because an editor preview that renders raw HTML hides
-     * them, and so does the MDX expression comment of an .mdx page. Code and
-     * comments are read in one pass, the way CommonMark gives the construct that
-     * starts first the text, and inside list items and block quotes too.
-     *
-     * Hidden prose is common and honest (381 of 690 public instruction files that
-     * carry a comment hide prose in it), so a region counts only when it is
-     * addressed to an agent: a vocative, an override of earlier instructions, a
-     * request to conceal, a condition on being a model, a model that must act, or
-     * an imperative beside an execution token. Measured with the shipped engine:
-     * 0 regions in the local repositories, 0 in rebar, 0 in node_modules, and 2
-     * regions in 2 of 690 public instruction files.
-     *
-     * A heuristic because a signal is vocabulary: a first design that also counted
-     * an imperative next to an addressee fired on 3 honest local files. Its
-     * vocabulary is internal to the engine and not an exported table, a departure
-     * from how the other injection rules publish theirs: exported, its patterns
-     * would match rebar's own prose, and this rule never reads visible prose.
-     */
-    checar: (r) => checarHiddenMarkdown(r),
-  },
-
-  {
-    id: 'instruction-provenance',
-    classe: 'heurística',
-    nivel: 'N1',
-    titulo: 'an AGENTS.md carrying the rebar generator marker matches a template rebar generated',
-    /**
-     * The generator marks the AGENTS.md it writes. Until 2026-09-13 it trusted
-     * that marker anywhere in the file and copied a third-party Next.js block into
-     * it unread; it now keeps a marked file only when it equals the render, and
-     * warns on a block it does not know. To a reviewer the marker is still a
-     * claim, and one who sees it skips a file that may not be generated at all.
-     *
-     * The whole root AGENTS.md is matched against every template version the
-     * generator ever rendered (5 so far, kept append-only in
-     * injection/moldes-agentes.json), with the project name, the Next.js block
-     * and, since the template pins it, the rebar commit as slots, and any tail
-     * allowed. It fails on a false claim: the marker below
-     * the top, repeated, in another instruction file, or no version matching. The
-     * 3 generated repositories match today, with no tail.
-     *
-     * A heuristic for its first release, though an exact match is not a guess:
-     * it is promoted once a release shows it fails no honest project. An unknown
-     * block is a warning only when it is large or carries a URL, fenced code, a
-     * nested comment or an execution token.
-     */
-    checar: (r) => checarProvenance(r),
-  },
-
-  {
-    id: 'mixed-script-token',
-    classe: 'heurística',
-    nivel: 'N1',
-    titulo: 'no URL, host, package name or config identifier mixing writing systems',
-    /**
-     * One letter from another alphabet turns a host or a package name into a
-     * different one that reads the same: Daniel Stenberg showed an AI-written
-     * report for curl on 2025-05-16 whose GitHub link began with an Armenian
-     * letter, and CVE-2021-42694 is the identifier form. A model copies the
-     * address; a reviewer reads the familiar name.
-     *
-     * Judged with the UTS #39 resolved script set at the Highly Restrictive level,
-     * over URL hosts (punycode labels decoded, the host as one token), URL
-     * segments, package manifest names and agent config keys and identifier
-     * values. Measured 0 mixed tokens in about 450,000 of them across the local
-     * repositories and node_modules.
-     *
-     * Never prose or code identifiers: the same test over every word hit 92
-     * honest words in 4 local repositories. A heuristic because an honest
-     * internationalized host under a Latin top-level domain mixes too.
-     */
-    checar: (r) => checarMixedScript(r),
-  },
-
-  {
-    id: 'indirect-exec-change',
-    classe: 'heurística',
-    nivel: 'N1',
-    titulo:
-      'no script that gained a download or shell pipe, no Python module shadowing the standard library',
-    /**
-     * An instruction file says to run the tests and the agent obeys, so the
-     * injection can change what the tests run instead of touching the
-     * instruction file: GitInject measured the configuration-file channel working
-     * where a pull request body did not.
-     *
-     * Two signals fail. Since the first parent of HEAD, a package script that
-     * changed and gained an execution family (a pipe into a shell, a download, a
-     * URL that leaves the machine, eval called and the like). And any tracked
-     * Python module, in any suffix the import system loads, named like a standard
-     * library module where a script run by path would import it first. A new
-     * script npm runs on install with no family only warns: 258 of 1,261
-     * node_modules manifests with scripts carry one, and none of their 261 hooks
-     * carries a family.
-     *
-     * "A script an instruction file names changed" alone fired on 14 of 212 honest
-     * commits; the refined signal on 0 of 200 changed script values. The Python
-     * signal hit 4 of 19,927 importable files of an installed site-packages. A heuristic
-     * because an honest change can add a download to a script, and a folder of
-     * scripts can hold a module named like the standard library on purpose.
-     */
-    checar: (r) => checarIndirectExec(r),
-  },
-
-  {
-    id: 'mcp-integrity',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo: 'the rebar MCP server a tracked config launches is a version rebar shipped',
-    /**
-     * The client starts `.rebar/mcp.mjs` on every session, and headless sessions
-     * start project servers without asking. mcp-server-launch pins the launch
-     * text, `node .rebar/mcp.mjs`, and nothing pinned the file it names: an edit
-     * to the server walked past every rule while the launch never changed.
-     *
-     * So the tracked blob must be byte for byte a version of the template rebar
-     * generates, looked up by sha256 in a table derived from rebar's git history.
-     * A table and not the running template, because rebar-site tracks version 2
-     * (blob 8bc5d7f) and assay and navesz-portfolio track version 6 (blob
-     * ea75237): all three would fail against the current file for code rebar
-     * wrote. The current version passes, an older one passes with a note on how
-     * to update, an unknown one fails. Version 1 fails too although rebar
-     * shipped it: it runs npx --yes github:Navesz/rebar --mcp, unpinned, every
-     * time the client starts it, and a review measured a downgrade to it passing
-     * every rule.
-     *
-     * No allowlist entry, because the honest way to run a modified server
-     * already exists: launch it under another file name and accept that launch
-     * by fingerprint.
-     */
-    checar: (r) => checarMcpIntegrity(r),
-  },
-
-  {
-    id: 'unpinned-remote-exec',
-    classe: 'determinística',
-    nivel: 'N4',
-    titulo:
-      'no workflow, MCP config, package script or agent instruction runs a git or tarball package without a commit pin',
-    /**
-     * A branch, a tag or no ref at all runs whatever the remote repository holds
-     * at the instant the job starts, so a push there changes what this
-     * repository executes with no diff here. rebar's own generated projects ran
-     * the ruler that way until 2026-09-13, three sites at once.
-     *
-     * The fix has to be a spelling the runner accepts. Measured on 2026-09-13:
-     * npm 10.9.3, the npm of Node 22 on the CI runners, exits 1 on a git spec
-     * with a commit ref, and npm 10.9.3 and npm 11.6.2 both run the commit
-     * tarball from codeload. So a 40-hex commit passes as a git ref or as a
-     * codeload or archive tarball, and so does a registry tarball with an exact
-     * version.
-     *
-     * Workflows, MCP launches, package.json scripts and agent instruction files
-     * are judged, because each runs a command no person retypes; an agent
-     * executes what its instructions tell it to. Prose is not: rebar's README
-     * carries 5 command lines that run rebar unpinned for the people who read
-     * it (measured on 2026-09-13). No allowlist entry,
-     * because an entry would pin the text and the text keeps running whatever
-     * the branch holds next.
-     */
-    checar: (r) => checarUnpinnedExec(r, { EXECUTORES_REMOTOS, SINAIS_DE_SHELL }),
-  },
+  // ── the thirteen that read the index, in a file a browser can load too
+  ...REGRAS_DO_INDICE,
 ]
 
 // ═══════════════════════════════════════════════════════════════ the executor
@@ -1050,39 +756,14 @@ function avaliar(dir, filtro, { sugerir = false } = {}) {
 
   // --sugerir-allowlist runs only the rules the allowlist serves: a rule it
   // cannot write a line for would only cost time, and one that breaks on the
-  // target (hardcoded-secret reads the disk, and breaks on an index-only
-  // repository) would withhold every line for nothing.
+  // target (hardcoded-secret does, on a damaged object database) would withhold
+  // every line for nothing.
   const aRodar = filtro
     ? REGRAS.filter((x) => x.id === filtro)
     : sugerir
       ? REGRAS.filter((x) => REGRAS_DA_ALLOWLIST.includes(x.id))
       : REGRAS
-  // `passou` · `reprovou` · `na` · `quebrou` are the state VALUES the `--json`
-  // carries, and `tooling/rebar-check/proofs/prove.mjs` compares them literally
-  // against what each proof case declares. They stay in Portuguese: translated,
-  // every side of every case reads as a state that does not exist.
-  const resultados = aRodar.map((regra) => {
-    const base = { id: regra.id, titulo: regra.titulo, classe: regra.classe, nivel: regra.nivel }
-    let saida
-    try {
-      saida = regra.checar(r)
-    } catch (e) {
-      // BROKE is a defect of THIS tool. It never enters the target's score, and
-      // 127 dominates 1: you do not accuse a repository with a ruler that broke.
-      return { ...base, estado: 'quebrou', motivo: `${e.message}` }
-    }
-    if (saida === null || saida === undefined) return { ...base, estado: 'passou' }
-    if (typeof saida === 'object' && saida.na) return { ...base, estado: 'na', motivo: saida.na }
-    // PASSED, WITH A HOLE NAMED. Still three states — `nota` does not change the
-    // verdict, the score or the exit code; it is the only channel a rule has to
-    // say "what I did read is clean, and I did not read all of it". It prints as
-    // `⚠`, which is the marker `verify.config.mjs` already declares as `avisar`
-    // for the `security-self` step, so the gate shows it instead of discarding
-    // the stdout of a step that passed.
-    if (typeof saida === 'object' && saida.nota)
-      return { ...base, estado: 'passou', nota: String(saida.nota) }
-    return { ...base, estado: 'reprovou', motivo: String(saida) }
-  })
+  const resultados = julgar(r, aRodar)
   return sugerir
     ? { dir, nome: r.nome, resultados, sugestoes: r.sugestoesDaAllowlist }
     : { dir, nome: r.nome, resultados }
@@ -1138,7 +819,8 @@ function jsonSeguro(valor) {
  * server name is longer than LIMITE_DA_CHAVE is counted, not printed: a
  * suggestion has to carry that text whole to match, and a repository chooses it.
  */
-function linhasSugeridas(avaliacao) {
+function linhasSugeridas(avaliacao, emIngles) {
+  const nome = (k) => (emIngles ? (CHAVES_EM_INGLES[k] ?? k) : k)
   const allowlist = lerAllowlist(avaliacao.dir)
   const reprovadas = new Set(
     avaliacao.resultados.filter((x) => x.estado === 'reprovou').map((x) => x.id),
@@ -1155,9 +837,9 @@ function linhasSugeridas(avaliacao) {
         (f) => f.length === campos.length && f.every((k) => typeof chave[k] === 'string'),
       )
       if (!forma) continue
-      const objeto = { regra }
-      for (const k of forma) objeto[k] = chave[k]
-      objeto.motivo = MOTIVO_A_ESCREVER
+      const objeto = { [nome('regra')]: regra }
+      for (const k of forma) objeto[nome(k)] = chave[k]
+      objeto[nome('motivo')] = MOTIVO_A_ESCREVER
       const linha = jsonSeguro(objeto)
       if (vistas.has(linha)) continue
       vistas.add(linha)
@@ -1178,31 +860,14 @@ function linhasSugeridas(avaliacao) {
   return { linhas, longas: longas.size, malformadas: allowlist.erros.length }
 }
 
-const c = process.stdout.isTTY && !process.env.NO_COLOR
-// Colour from `node:util`, with no control character in this file at all.
-// Until 2026-09-12 this line held two raw U+001B bytes, the only raw control
-// character among the 493 files rebar tracks, so control-bytes failed rebar on
-// its own colour helper. The next fix spelled the escape as text, and then
-// tooling/security/prove-table.mjs, which holds every injection table against
-// the RAW text of this file, comments included, matched it: one of the escaped forms
-// mcp-ansi-escape looks for. That rule would not fire here (this file is no
-// server), but a ruler that ships a sample of what its own table hunts is the
-// defect the table proof exists to stop. `validateStream: false` keeps the
-// decision where it was, in `c`; Node versions before 22.13 ignore the option
-// and always colour, which is the same thing.
-const cor = (formato, s) => (c ? styleText(formato, s, { validateStream: false }) : s)
-const verde = (s) => cor('green', s)
-const vermelho = (s) => cor('red', s)
-const fraco = (s) => cor('gray', s)
-
 // Room for a motivo that lists 12 findings with their paths, which is what the
 // rules print at most, and short enough that one hostile path cannot flood a
 // CI log or an MCP answer.
 const LIMITE_DE_TEXTO = 4000
 
 /**
- * The evaluation as it may be SHOWN: every string that came from the target
- * passes through `escaparSaida`, the same in the scoreboard and in `--json`.
+ * The evaluation as `--json` shows it: every string that came from the target
+ * passes through `escaparSaida`, as in every other output.
  *
  * The rules report file names, commit messages and config keys of a repository
  * that may be hostile. Printed raw, a name with a line break forges a `✓` or `⚠`
@@ -1219,7 +884,7 @@ function paraSaida(a) {
   const longo = (s) => escaparSaida(s, { limite: LIMITE_DE_TEXTO })
   const nome = curto(a.nome)
   if (a.erro) return { ...a, nome, erro: longo(a.erro) }
-  const resultados = a.resultados.map((x) => ({
+  const resultados = a.resultados.map(({ achados, ...x }) => ({
     ...x,
     ...(x.motivo !== undefined && { motivo: longo(x.motivo) }),
     ...(x.nota !== undefined && { nota: longo(x.nota) }),
@@ -1227,46 +892,50 @@ function paraSaida(a) {
   return { ...a, nome, resultados }
 }
 
-function imprimir(a) {
-  console.log(`\nrebar-security · ${a.nome}`)
-  if (a.erro) {
-    console.log(`  ${vermelho('✗')} ${a.erro}`)
-    return
-  }
-  const largura = Math.max(...a.resultados.map((x) => x.id.length))
-  for (const x of a.resultados) {
-    const marca = {
-      passou: verde('✓'),
-      reprovou: vermelho('✗'),
-      na: fraco('–'),
-      quebrou: vermelho('!'),
-    }[x.estado]
-    const motivo =
-      x.estado === 'passou' ? '' : `  ${x.estado === 'na' ? fraco(x.motivo) : x.motivo}`
-    console.log(`  ${marca} ${x.id.padEnd(largura)}  ${x.titulo}${motivo}`)
-    // The `⚠` opens the line because that is what the gate matches on.
-    if (x.nota) console.log(`  ⚠ ${' '.repeat(largura)}  ${x.nota}`)
-  }
-  const aplicaveis = a.resultados.filter((x) => x.estado === 'passou' || x.estado === 'reprovou')
-  const passaram = aplicaveis.filter((x) => x.estado === 'passou').length
-  const naS = a.resultados.filter((x) => x.estado === 'na').length
-  console.log(`  ${passaram} of ${aplicaveis.length}${naS ? `  ·  ${naS} not applicable` : ''}`)
-}
+export const OPCOES = [
+  ...COMUNS,
+  {
+    nome: 'suggest-allowlist',
+    ajuda: `write the entries ${NOME_DA_ALLOWLIST} would need, to edit and review`,
+  },
+  // The name it had first, and the one that prints the first names of the keys.
+  { nome: 'sugerir-allowlist' },
+]
+
+const AJUDA = `rebar-security: known prompt-injection signatures, secrets and switched-off defenses in
+what a repository versions. It runs offline, starts nothing it finds, and writes nothing in it.
+A pass means "no known signature", never "free of injection".
+
+Usage
+  rebar-security [path ...]     read one repository or several (default: this folder)
+
+Options
+${ajudaDasOpcoes(OPCOES)}
+
+Exit codes
+  0    everything that applies passed
+  1    a rule failed
+  2    not a repository, or a wrong invocation
+  127  a rule broke: a defect of rebar, or a repository git could not read whole`
 
 function principal(argv) {
-  const json = argv.includes('--json')
-  const heuristicasBarram = argv.includes('--heuristics')
-  const regraArg = argv.find((a) => a.startsWith('--rule='))
-  const filtro = regraArg ? regraArg.slice('--rule='.length) : null
-
-  const sugerir = argv.includes('--sugerir-allowlist')
-  const desconhecida = argv.find(
-    (a) => a.startsWith('--') && !/^--(json|heuristics|rule=|sugerir-allowlist$)/.test(a),
-  )
-  if (desconhecida) {
-    console.error(`rebar-security: unknown option: ${escaparSaida(desconhecida)}`)
+  const pergunta = perguntaSemRepositorio(argv)
+  if (pergunta) {
+    if (pergunta === 'ajuda') console.log(AJUDA)
+    else if (pergunta === 'versao') console.log(versaoDoRebar())
+    else console.log(listaDeRegras('rebar-security', REGRAS))
+    return 0
+  }
+  const { valores, alvos, erro } = lerArgumentos(argv, OPCOES)
+  if (erro) {
+    console.error(`rebar-security: ${escaparSaida(erro)}`)
+    console.error('                rebar-security --help lists what it takes')
     process.exit(2)
   }
+  const heuristicasBarram = valores.heuristics === true
+  const filtro = valores.rule ?? null
+  const emIngles = valores['suggest-allowlist'] === true
+  const sugerir = emIngles || valores['sugerir-allowlist'] === true
   if (filtro && !REGRAS.some((x) => x.id === filtro)) {
     console.error(`rebar-security: unknown rule: ${escaparSaida(filtro)}`)
     // `disponíveis:` stays in Portuguese and at column 0: it is the line prefix
@@ -1279,13 +948,14 @@ function principal(argv) {
     process.exit(2)
   }
 
-  const alvos = argv.filter((a) => !a.startsWith('--'))
   if (sugerir) {
     // One repository, because the lines name its paths and blob ids; no --json,
     // because the output already is JSON Lines. Not offered through the MCP
     // server: an agent reading an answer is not handed ready exemptions.
-    if (json || alvos.length !== 1) {
-      console.error('rebar-security: --sugerir-allowlist takes one repository and no --json')
+    if (valores.json || valores.format || valores['sarif-file'] || alvos.length !== 1) {
+      console.error(
+        `rebar-security: --${emIngles ? 'suggest' : 'sugerir'}-allowlist takes one repository and no other format`,
+      )
       return 2
     }
     const a = avaliar(alvos[0], filtro, { sugerir: true })
@@ -1297,9 +967,9 @@ function principal(argv) {
       console.error('rebar-security: a rule broke, so no allowlist line is suggested')
       return 127
     }
-    const { linhas, longas, malformadas } = linhasSugeridas(a)
+    const { linhas, longas, malformadas } = linhasSugeridas(a, emIngles)
     let cabecalho =
-      `# ${linhas.length} line(s) for ${NOME_DA_ALLOWLIST}. Replace every motivo before ` +
+      `# ${linhas.length} line(s) for ${NOME_DA_ALLOWLIST}. Replace every ${emIngles ? 'reason' : 'motivo'} before ` +
       'committing: the reader refuses the placeholder. Findings no entry can exempt are not ' +
       'listed; run the scoreboard again after adding them.'
     if (malformadas) {
@@ -1317,13 +987,21 @@ function principal(argv) {
   if (!alvos.length) alvos.push('.')
 
   const avaliacoes = alvos.map((d) => avaliar(d, filtro))
+  // Two shapes of the same run: what `--json` has always printed, and the report.
+  //
   // `nota` is the same object rebar-check's `--json` carries, from the same
   // function, so a client reads the score of either ruler the same way. The MCP
   // server reads `a.nota.ok` from rebar-check's output, and this output had no
   // `nota` to read. The score is counted before escaping, which touches only text.
-  const exibidas = avaliacoes.map((a) => paraSaida(a.erro ? a : { ...a, nota: nota(a.resultados) }))
-  if (json) console.log(JSON.stringify(exibidas, null, 2))
-  else exibidas.forEach(imprimir)
+  emitir(avaliacoes, {
+    programa: 'rebar-security',
+    regras: REGRAS,
+    versao: versaoDoRebar(),
+    valores,
+    passe: 'no known signature',
+    jsonAntigo: () =>
+      avaliacoes.map((a) => paraSaida(a.erro ? a : { ...a, nota: nota(a.resultados) })),
+  })
 
   if (avaliacoes.some((a) => a.erro)) return 2
   const todos = avaliacoes.flatMap((a) => a.resultados)

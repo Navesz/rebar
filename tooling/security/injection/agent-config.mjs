@@ -22,6 +22,14 @@
 // reads stage-0 index entries, resolves links and mounts directory links, and
 // honors no exemption; this file only uses what it returns.
 //
+// A HOOK IS JUDGED BY WHAT IT RUNS. Teams use hooks on purpose, so a hook is a
+// warning; a hook that downloads a program and runs it is not somebody's formatter.
+// comando-remoto.mjs reads the command, and the tracked shell script it starts, and
+// answers with a reason in words. Every place that runs a command with nobody
+// asking goes through the same reader (LUGARES_QUE_RODAM_SOZINHOS): the hook was
+// the one measured, and a rule that only knew hooks would send the same command to
+// the dev container next to it.
+//
 // WHAT IT NEVER PRINTS. Commands, URLs, rule strings and header values are
 // attacker text, and this output reaches CI logs, `--json` and MCP answers that
 // agents read. They go out only as `sha256:<12 hex> len:<n>`;
@@ -64,11 +72,10 @@
  * canonico(valor) -> string  JSON with object keys sorted, the allowlist hash input.
  */
 
-import { createHash } from 'node:crypto'
-import { posix } from 'node:path'
-import { createContext, runInContext } from 'node:vm'
-
+import { AVISO, FALHA, achado, relatar } from '../../report/achado.mjs'
 import { escaparSaida } from '../texto-seguro.mjs'
+import { posix } from './caminho.mjs'
+import { MOTIVOS, julgarComando, julgarScript } from './comando-remoto.mjs'
 import { lerFrontmatter, lerJsonc, lerToml } from './formats.mjs'
 import {
   NOME_DA_ALLOWLIST,
@@ -81,7 +88,9 @@ import {
   problemasDeLeitura,
   resumir,
   textosNoDisco,
-} from './reader.mjs'
+} from './leitura.mjs'
+import { sha256 } from './sha256.mjs'
+import { LIMITE_DE_PASSOS, passosDaRegex } from './sonda.mjs'
 
 const ID = 'agent-config-exec'
 const na = (motivo) => ({ na: motivo })
@@ -112,6 +121,64 @@ const V = {
 
 // ═══════════════════════════════════════════════════════════════ the tables
 
+const GANCHO = j('hooks/', '[^/]+/\\d+(/', 'hooks/', '\\d+)?$')
+const CICLO_DE_VIDA = j(
+  '^devcontainer:/(',
+  'initialize',
+  'Command|on',
+  'Create',
+  'Command|update',
+  'Content',
+  'Command|post',
+  'Create',
+  'Command|post',
+  'Start',
+  'Command|post',
+  'Attach',
+  'Command)$',
+)
+const DESENHO_DA_INTERFACE = j(
+  '^claude:/(',
+  'status',
+  'Line|',
+  'subagent',
+  'Status',
+  'Line|',
+  'file',
+  'Suggestion',
+  ')/command$',
+)
+const CABECALHOS_DO_MCP = j(
+  '^mcp:/',
+  '[^/]+/(',
+  'headers',
+  'Helper|http',
+  '_headers',
+  '_helper',
+  ')$',
+)
+
+/**
+ * Every pointer whose value a client runs with nobody asking, and how to name it.
+ * Each one gets a row per reason of comando-remoto.mjs, all of them failures, over
+ * the rows below that only warn about the place. A task counts when it starts with
+ * the folder, whatever its own `runOn` finding says: an allowlist entry for that
+ * key pins the word that starts the task, not the command it starts.
+ */
+const LUGARES_QUE_RODAM_SOZINHOS = [
+  [
+    j('^(claude|gemini|codex|ganchos|subagente|skill):/', GANCHO),
+    'a hook the client runs by itself',
+  ],
+  [DESENHO_DA_INTERFACE, 'an interface command the client runs by itself'],
+  [CICLO_DE_VIDA, 'a lifecycle command the container tooling runs by itself'],
+  [j('^tasks:/', 'tasks/', '\\d+$'), 'a task that starts when the folder opens'],
+  [j('^skill:/', '!/', '\\d+$'), 'a command the skill runs before the model reads it'],
+  [CABECALHOS_DO_MCP, 'a header command the client runs by itself'],
+]
+/** The condition of each reason, by the name `quando` uses. */
+const RAZOES = { baixa: 'baixaERoda', decodifica: 'decodificaERoda', pacote: 'pacoteSolto' }
+
 /**
  * Keys that run a command, send traffic elsewhere, or widen approval. The
  * verdicts follow the vendor docs checked in phase 1: a key that only acts
@@ -120,6 +187,17 @@ const V = {
  * the engine keeps the reprova one.
  */
 export const CHAVES_QUE_EXECUTAM = [
+  // ── a command that runs by itself, judged by what it brings from outside
+  ...LUGARES_QUE_RODAM_SOZINHOS.flatMap(([fonte, lugar]) =>
+    Object.entries(RAZOES).map(([razao, quando]) =>
+      registro(fonte, `${lugar}, and it ${MOTIVOS[razao]}`, {
+        veredito: 'reprova',
+        quando,
+        livre: true,
+      }),
+    ),
+  ),
+
   // ── the Claude settings pair, read together
   registro(
     j(
@@ -189,21 +267,12 @@ export const CHAVES_QUE_EXECUTAM = [
     'switches every hook on or off for whoever opens the folder, their own hooks included',
     { veredito: 'avisa', quando: 'presente' },
   ),
-  registro(
-    j(
-      '^claude:/(',
-      'status',
-      'Line|',
-      'subagent',
-      'Status',
-      'Line|',
-      'file',
-      'Suggestion',
-      ')/command$',
-    ),
-    'a shell command the client runs to draw part of its interface',
-    { veredito: 'avisa', quando: 'texto', livre: true, rotulo: 'confianca' },
-  ),
+  registro(DESENHO_DA_INTERFACE, 'a shell command the client runs to draw part of its interface', {
+    veredito: 'avisa',
+    quando: 'texto',
+    livre: true,
+    rotulo: 'confianca',
+  }),
   registro(
     '^claude-local:$',
     'a personal settings file is tracked, so the client treats it as supplied by the repository',
@@ -217,7 +286,7 @@ export const CHAVES_QUE_EXECUTAM = [
 
   // ── hooks, wherever a client reads them
   registro(
-    j('^(claude|gemini|codex|ganchos):/', 'hooks/', '[^/]+/\\d+(/', 'hooks/', '\\d+)?$'),
+    j('^(claude|gemini|codex|ganchos):/', GANCHO),
     'a hook, a command or request the client runs by itself on an agent event',
     { veredito: 'avisa', quando: 'gancho', livre: true },
   ),
@@ -287,25 +356,11 @@ export const CHAVES_QUE_EXECUTAM = [
   // ── Dev Containers: lifecycle commands the container tooling runs by itself.
   // initializeCommand runs on the HOST when the container is built; the others
   // run inside it on create, start or attach. None of them asks.
-  registro(
-    j(
-      '^devcontainer:/(',
-      'initialize',
-      'Command|on',
-      'Create',
-      'Command|update',
-      'Content',
-      'Command|post',
-      'Create',
-      'Command|post',
-      'Start',
-      'Command|post',
-      'Attach',
-      'Command)$',
-    ),
-    'a lifecycle command the container tooling runs by itself',
-    { veredito: 'avisa', quando: 'comando', livre: true },
-  ),
+  registro(CICLO_DE_VIDA, 'a lifecycle command the container tooling runs by itself', {
+    veredito: 'avisa',
+    quando: 'comando',
+    livre: true,
+  }),
 
   // ── tasks, in tasks.json and in the tasks member of a workspace file
   registro(
@@ -360,7 +415,7 @@ export const CHAVES_QUE_EXECUTAM = [
 
   // ── any MCP server map
   registro(
-    j('^mcp:/', '[^/]+/(', 'headers', 'Helper|http', '_headers', '_helper', ')$'),
+    CABECALHOS_DO_MCP,
     'a shell command the client runs to build the request headers of an MCP server',
     { veredito: 'avisa', quando: 'texto', livre: true, rotulo: 'confianca' },
   ),
@@ -673,8 +728,6 @@ export function canonico(valor) {
   }
   return valor === undefined ? 'null' : JSON.stringify(valor)
 }
-
-const sha256 = (texto) => createHash('sha256').update(texto, 'utf8').digest('hex')
 
 /** Every node under `valor`, root included, as [pointer, value]. Iterative: no stack to blow. */
 function todosOsNos(valor, base) {
@@ -1113,39 +1166,29 @@ const SONDAS_DE_EXECUCAO = [
   j('np', 'x y'),
   j('cu', 'rl y'),
 ]
-const TEMPO_DA_SONDA_MS = 200
 
 /**
  * The regex as VS Code applies it, tried on the probes. The textual reading
  * knows only the spellings it lists: measured, a one-letter class, a
  * non-capturing group inside the name and an empty group all approved the
  * inline-code line and still passed as narrow. The regex is attacker input, so
- * it runs in a separate context with a time limit (a vm timeout interrupts a
- * backtracking regex: measured, 67 ms for a nested quantifier that would run
- * for minutes), and on probes of 12 code points at most. A body or flag set
- * that does not compile approves nothing; one that runs out of time is judged
- * broad, because a key built to stall the checker deserves the look.
+ * its work is counted before it runs (`sonda.mjs`), on probes of 12 code points
+ * at most. A body or flag set that does not compile approves nothing; one that
+ * would backtrack past the limit is judged broad, because a key built to stall
+ * the checker deserves the look.
  */
 function regexCasaSondaAmpla(fonte, flags) {
-  const contexto = createContext({
-    fonte,
-    flags: flags.replace(/[gy]/g, ''),
-    sondas: [...SONDAS_SEM_RELACAO, ...SONDAS_DE_EXECUCAO],
-  })
-  let casou
+  const uteis = flags.replace(/[gy]/g, '')
+  const sondas = [...SONDAS_SEM_RELACAO, ...SONDAS_DE_EXECUCAO]
   try {
-    casou = runInContext(
-      'let re = null; try { re = new RegExp(fonte, flags) } catch {}; re && sondas.map((s) => re.test(s))',
-      contexto,
-      { timeout: TEMPO_DA_SONDA_MS },
-    )
+    const re = new RegExp(fonte, uteis)
+    if (sondas.some((s) => passosDaRegex(fonte, uteis, s) > LIMITE_DE_PASSOS)) return true
+    return SONDAS_SEM_RELACAO.every((s) => re.test(s)) || SONDAS_DE_EXECUCAO.some((s) => re.test(s))
   } catch (e) {
-    if (e && e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') return true
+    // V8 compiles on the first test, and refuses there one that would be too large.
+    if (e instanceof SyntaxError || e instanceof RangeError) return false
     throw e
   }
-  if (!Array.isArray(casou)) return false
-  const semRelacao = casou.slice(0, SONDAS_SEM_RELACAO.length)
-  return semRelacao.every(Boolean) || casou.slice(SONDAS_SEM_RELACAO.length).some(Boolean)
 }
 
 const aprova = (v) => v === true || (ehObjeto(v) && v.approve === true)
@@ -1258,7 +1301,30 @@ function caminhoRastreado(v, ctx) {
   return ctx.rastreados.has(p.toLowerCase())
 }
 
+const temGanchosDentro = (v) => ehObjeto(v) && Array.isArray(v.hooks)
+
+/**
+ * What comando-remoto.mjs says of the command at this pointer, read once per
+ * value. Nothing for a value that does not run by itself there: the group that
+ * holds hooks (each hook has a pointer of its own), a task nobody set to start with
+ * the folder, and a skill command with no shell grant, which the client asks about.
+ */
+function juizoDoComando(v, ctx) {
+  if (ctx.juizo) return ctx.juizo
+  const calado =
+    temGanchosDentro(v) ||
+    (ctx.familia === 'tasks' && v?.runOptions?.runOn !== V.aoAbrirPasta) ||
+    (ctx.familia === 'skill' && typeof v === 'string' && !ctx.temShell)
+  ctx.juizo = calado
+    ? { achados: new Map(), scripts: [] }
+    : julgarComando(v, { nomeados: ctx.familia === 'devcontainer' })
+  return ctx.juizo
+}
+
 const CONDICOES = {
+  baixaERoda: (v, ctx) => juizoDoComando(v, ctx).achados.has('baixa'),
+  decodificaERoda: (v, ctx) => juizoDoComando(v, ctx).achados.has('decodifica'),
+  pacoteSolto: (v, ctx) => juizoDoComando(v, ctx).achados.has('pacote'),
   presente: (v) => v !== undefined,
   texto: (v) => typeof v === 'string' && v.trim() !== '',
   verdadeiro: (v) => v === true,
@@ -1268,7 +1334,7 @@ const CONDICOES = {
   // A command as Dev Containers take it: a string, an argv array, or an object
   // of named commands run in parallel.
   comando: (v) => (typeof v === 'string' ? v.trim() !== '' : CONDICOES.naoVazio(v)),
-  gancho: (v) => ehObjeto(v) && !Array.isArray(v.hooks),
+  gancho: (v) => ehObjeto(v) && !temGanchosDentro(v),
   regraClaudeAmpla: (v) => ehRegraAmpla('claude', v),
   regraGeminiAmpla: (v) => ehRegraAmpla('gemini', v),
   regraCursorAmpla: (v) => ehRegraAmpla('cursor', v),
@@ -1304,6 +1370,39 @@ function decidir(tabela, alvoDoTeste, valor, ctx, contexto) {
     }
   }
   return escolhida
+}
+
+// ───────────────────────────────────────────── the script a command starts
+
+/**
+ * The project folder, as each client's variable or VS Code's placeholder names it.
+ * The one-letter class is for password-without-kdf, as in casaRelativa above.
+ */
+const PASTA_DO_PROJETO =
+  /^(?:\$|%)(?:(?:CLAUDE|CURSOR|GEMINI|CODEX)_PROJECT_DIR|(?:(?:local|container)W|w)orkspace(?:Folder|Root)|[P]WD|INIT_CWD)%?[\\/]+/
+
+/**
+ * The tracked file a path in a command names: the project folder's variable taken
+ * off, then looked up from the folder of the config file and from each one above
+ * it, because a client starts hooks in the project and `.claude` is one level down.
+ */
+function scriptRastreado(caminho, entrada, porCaminho) {
+  const limpo = caminho.replace(PASTA_DO_PROJETO, '').replace(/\\/g, '/')
+  if (/^(?:\/|[A-Za-z]:|~|\$|%)/.test(limpo)) return null
+  for (let pasta = posix.dirname(entrada.caminho); ; pasta = posix.dirname(pasta)) {
+    const alvo = posix.normalize(posix.join(pasta, limpo))
+    const achado = alvo.startsWith('../') ? undefined : porCaminho.get(alvo)
+    if (achado) return achado
+    if (pasta === '.' || pasta === '/') return null
+  }
+}
+
+/** The shell that reads a script file, or null when it is another language's. */
+function shellDoScript(entrada) {
+  if (/\.ps1$/i.test(entrada.caminho)) return 'powershell'
+  const shebang = /^#!.*/.exec(entrada.texto)?.[0]
+  if (shebang) return /\b(?:[bdkz]a?|)sh\b/.test(shebang) ? 'posix' : null
+  return /\.(?:sh|bash|zsh|ksh)$|(?:^|\/)[^./]+$/i.test(entrada.caminho) ? 'posix' : null
 }
 
 // ───────────────────────────────────────────────────────────────── readers
@@ -1554,6 +1653,7 @@ export function checarAgentConfig(r, tabelas = {}) {
   const pares = new Map() // Claude settings folder -> { principal, local } parsed values
 
   for (const [entrada, alvo] of alvos) {
+    if (entrada.estado === 'nao-lido') continue
     const severo = alvo.soAvisa ? 'avisa' : 'reprova'
     const inicio = { linha: 1, coluna: 1 }
     // A `.env` is not an agent file, so problemasDeLeitura says nothing about
@@ -1804,6 +1904,7 @@ export function checarAgentConfig(r, tabelas = {}) {
       entrada,
       alvo,
       rastreados,
+      familia,
       temShell: fato.temShell,
       ultimaChave: segmentos.length ? segmentos[segmentos.length - 1] : '',
     }
@@ -1819,10 +1920,42 @@ export function checarAgentConfig(r, tabelas = {}) {
         decisao = decidir(variaveis, segmentos[segmentos.length - 1], fato.valor, ctx, familia)
       }
     }
-    if (!decisao) continue
     const lugar = fato.lugar ||
       fato.posicoes?.get(fato.ponteiro) ||
       fato.posicoes?.get('') || { linha: 1, coluna: 1 }
+    // The command reads clean and starts a script this repository tracks: the
+    // reviewer reads the settings line and the payload is one file away. What an
+    // entry accepts is then the command AND the bytes of that script, so the hash
+    // covers both and an edit of either one reopens the finding.
+    const doScript = decisao?.uso.veredito === 'reprova' ? [] : (ctx.juizo?.scripts ?? [])
+    let achouNoScript = false
+    for (const caminho of doScript) {
+      const script = scriptRastreado(caminho, entrada, indice.porCaminho)
+      const dialeto = script && script.texto !== null ? shellDoScript(script) : null
+      if (!dialeto) continue
+      const [razao] = julgarScript(script.texto, dialeto).achados
+      if (!razao) continue
+      achouNoScript = true
+      const nomeDoLugar = LUGARES_QUE_RODAM_SOZINHOS.find(([re]) =>
+        new RegExp(re).test(`${familia}:${fato.logico}`),
+      )[1]
+      anotar({
+        veredito: 'reprova',
+        isentavel: true,
+        arquivo: entrada.caminho,
+        ponteiro: fato.ponteiro,
+        no: fato.valor,
+        hash: sha256(canonico({ comando: fato.valor, script: script.caminho, oid: script.oid })),
+        linha: lugar.linha,
+        coluna: lugar.coluna,
+        explicacao:
+          `${nomeDoLugar}, and the script it starts ${MOTIVOS[razao[0]]} ` +
+          `(${onde(script.caminho, razao[1], 1)})`,
+        uso: { veredito: 'reprova', livre: true },
+        sombra: fato.sombra,
+      })
+    }
+    if (!decisao || achouNoScript) continue
     anotar({
       veredito: decisao.uso.veredito,
       isentavel: true,
@@ -1849,11 +1982,13 @@ export function checarAgentConfig(r, tabelas = {}) {
     return false
   })
 
+  // The report leaves the fingerprints out: `--suggest-allowlist` prints the one an
+  // entry needs, whole, and a person cannot compare twelve digits by eye.
   const formatar = (a) => {
-    let s = onde(a.arquivo, a.linha, a.coluna)
-    if (a.ponteiro !== null)
-      s += ` ${escaparSaida(a.ponteiro === '' ? '/' : a.ponteiro, { limite: 40 })}`
-    s += ` ${a.explicacao}`
+    const ponteiro =
+      a.ponteiro === null ? '' : escaparSaida(a.ponteiro === '' ? '/' : a.ponteiro, { limite: 40 })
+    let s = a.explicacao
+    let digital = ''
     const uso = a.uso || {}
     if (uso.contar) {
       const n = Array.isArray(a.no) ? a.no.length : ehObjeto(a.no) ? Object.keys(a.no).length : 0
@@ -1861,13 +1996,19 @@ export function checarAgentConfig(r, tabelas = {}) {
     }
     if (uso.lancamento) {
       const nome = ehObjeto(a.no) && typeof a.no.name === 'string' ? a.no.name : ''
-      s += ` (named ${escaparSaida(nome || '?', { limite: 40 })}, ${impressao(canonico(a.no))})`
+      s += ` (named ${escaparSaida(nome || '?', { limite: 40 })}`
+      digital = `, ${impressao(canonico(a.no))}`
     } else if (uso.livre) {
-      s += ` ${impressao(typeof a.no === 'string' ? a.no : canonico(a.no))}`
+      digital = ` ${impressao(typeof a.no === 'string' ? a.no : canonico(a.no))}`
     }
-    if (a.sombra) s += ' (in a definition a later duplicate hides)'
-    if (uso.rotulo) s += ROTULOS[uso.rotulo]
-    return s
+    let cauda = uso.lancamento ? ')' : ''
+    if (a.sombra) cauda += ' (in a definition a later duplicate hides)'
+    if (uso.rotulo) cauda += ROTULOS[uso.rotulo]
+    return achado(
+      { caminho: a.arquivo, linha: a.linha, coluna: a.coluna },
+      `${s}${cauda}${ponteiro && ponteiro !== '/' ? `, at ${ponteiro}` : ''}`,
+      `${onde(a.arquivo, a.linha, a.coluna)} ${ponteiro}${ponteiro && ' '}${s}${digital}${cauda}`,
+    )
   }
   // What --sugerir-allowlist prints: the exact key aceita() compares, for a
   // finding the allowlist can release. A null pointer (a file-level finding)
@@ -1899,12 +2040,18 @@ export function checarAgentConfig(r, tabelas = {}) {
     )
   }
 
+  relatar(r, FALHA, reprovas)
+  relatar(r, AVISO, [...avisos, ...notas])
   if (!allowlistValida || reprovas.length) {
     const partes = []
     if (!allowlistValida) {
-      const erros = allowlist.erros.map(
-        (e) => `${NOME_DA_ALLOWLIST}:${e.linha}:${e.coluna} ${escaparSaida(e.mensagem)}`,
+      const erros = allowlist.erros.map((e) =>
+        achado(
+          { caminho: NOME_DA_ALLOWLIST, linha: e.linha, coluna: e.coluna },
+          escaparSaida(e.mensagem),
+        ),
       )
+      relatar(r, FALHA, erros)
       partes.push(`the allowlist is malformed, so it releases nothing: ${resumir(erros, 3)}`)
     }
     if (reprovas.length) {
@@ -1914,7 +2061,9 @@ export function checarAgentConfig(r, tabelas = {}) {
       )
     }
     let s = partes.join(' · ')
-    if (avisos.length) s += ` (+${avisos.length} more to review)`
+    // Every warning is named here too. Collapsed to a count, "+1 more to review" next
+    // to a failure was the only trace of a hook that ran a remote script.
+    if (avisos.length) s += ` · also ${avisos.length} to review: ${avisos.join(' · ')}`
     if (notas.length) s += ` · ${notas.join(' · ')}`
     return s
   }
@@ -1924,7 +2073,7 @@ export function checarAgentConfig(r, tabelas = {}) {
   if (avisos.length || notas.length) {
     const partes = []
     if (avisos.length)
-      partes.push(`${avisos.length} agent config item(s) to review: ${resumir(avisos)}`)
+      partes.push(`${avisos.length} agent config item(s) to review: ${avisos.join(' · ')}`)
     return { nota: [...partes, ...notas].join(' · ') }
   }
   return null

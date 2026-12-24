@@ -22,11 +22,10 @@ import test, { after, describe } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { SEM_COMMIT, moldeAgents } from '../../../new/gate/aplicar.mjs'
-import { gravar, serializar } from './gravar-moldes.mjs'
+import { MOLDES, gravar, serializar } from './gravar-moldes.mjs'
 import {
   COMMIT_DESCONHECIDO,
   MARCADOR_AGENTES,
-  MOLDES,
   RE_BLOCO,
   SLOT_BLOCO,
   SLOT_COMMIT,
@@ -35,6 +34,7 @@ import {
   checarProvenance,
   conferirAgents,
 } from './proveniencia.mjs'
+import './reader.mjs' // the engines judge what a reader hands them, and this one reads git
 
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 const APLICAR = fileURLToPath(new URL('../../../new/gate/aplicar.mjs', import.meta.url))

@@ -1,0 +1,15 @@
+{
+  "rule": "hooks-executable",
+  "why": "husky 9 in a package one folder down, installed with `cd .. && husky web/.husky`, the form its docs give when the package.json is not at the root. It writes web/.husky/_ with the bit set and points core.hooksPath there, exactly as at the root, so the committed web/.husky/pre-commit is sourced and never executed. The v0.1.0 release notes listed it as a known false positive: the path was anchored at the root of the repository. The two sides differ in the declared major, as in `hooks-executable__husky-v9`: with husky 8 git runs the committed file and the accusation stands.",
+  "pass": {
+    "estado": "na",
+    "modos": {
+      "web/.husky/pre-commit": "100644"
+    }
+  },
+  "fail": {
+    "modos": {
+      "web/.husky/pre-commit": "100644"
+    }
+  }
+}

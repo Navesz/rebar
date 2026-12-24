@@ -36,3 +36,7 @@ mcp/rules.generated.json
 # never agree and a recorded version would leave format-check red, the same
 # conflict measured above for mcp/rules.generated.json.
 tooling/security/injection/moldes-agentes.json
+
+# The OASIS schema, byte for byte as published. Its blob id is written next to the
+# validator that reads it, and reflowing the file would break that claim.
+tooling/report/proofs/sarif-schema-2.1.0.json
